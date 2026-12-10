@@ -250,7 +250,7 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 600; min-
 
 /* ---------- Kopie für alle: Schrift einrichten (nur ohne daten.json) */
 body[data-einrichten] main, body[data-einrichten] .kopf { display: none !important; }
-.meldung#holmeldung:empty { display: none; }
+.meldung#holmeldung:empty, .meldung#groessenrat:empty { display: none; }
 .einrichten { max-width: 760px; margin: 0 auto; padding: 20px 0 40px; display: grid; gap: 24px; }
 .einkopf { display: grid; gap: 10px; justify-items: start; }
 .einrichten h1 { font-size: 1.6rem; line-height: 1.2; margin: 0; }
@@ -259,6 +259,9 @@ body[data-einrichten] main, body[data-einrichten] .kopf { display: none !importa
 .schritt h2 { font-size: var(--gross); margin: 0; display: flex; align-items: center; gap: 10px; line-height: 1.3; }
 .schritt .nr { flex: none; width: 1.8em; height: 1.8em; border-radius: 50%; display: grid; place-items: center;
   border: 2px solid var(--kuli); color: var(--kuli); font-size: .9rem; }
+.groessenwahl { display: grid; gap: 8px; }
+.groessenwahl .frage { margin: 0; font-weight: 600; }
+.groessenwahl .wahl { max-width: 460px; }
 .boegen { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .boegen button { display: grid; justify-items: start; align-content: center; gap: 2px; padding: 10px 14px; text-align: left; min-height: 64px; }
 .boegen button small, .bogenstand small { font-weight: 500; font-size: var(--klein); color: var(--leise); }
@@ -319,6 +322,17 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
     </div>
     <div class="schritt">
       <h2><span class="nr">1</span>Probenbögen holen</h2>
+      <div class="groessenwahl" id="groessenwahl" hidden>
+        <p class="frage" id="groessetitel">Bögen mit größeren Kästchen</p>
+        <div class="wahl" role="radiogroup" aria-labelledby="groessetitel">
+          <label><input type="radio" name="bogengroesse" value="1" checked><span>normal</span></label>
+          <label><input type="radio" name="bogengroesse" value="1,5"><span>größer</span></label>
+          <label><input type="radio" name="bogengroesse" value="2"><span>sehr groß</span></label>
+        </div>
+        <p class="hilfe">Deine Schrift war selbst für die Anpassung der App zu groß, die Striche liegen übereinander.
+          Diese Bögen haben größere Kästchen, eine Spalte und mehr Seiten. Nimm „größer“, bei sehr großer Schrift
+          „sehr groß“, und schreib den Bogen noch einmal. Die App rechnet deine Schrift danach auf normale Heftgröße um.</p>
+      </div>
       <div class="boegen" id="bogenknoepfe"></div>
       <p class="meldung" id="holmeldung" role="status"></p>
       <ol class="anleitung">
@@ -336,6 +350,7 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
         <input type="file" id="bogendatei" multiple accept=".goodnotes,.zip,application/zip,application/octet-stream">
       </div>
       <ul class="bogenstand" id="bogenstand"></ul>
+      <p class="meldung" id="groessenrat" role="status"></p>
       <p class="meldung" id="bogenmeldung" role="status"></p>
     </div>
     <div class="schritt" id="probenschritt" hidden>
@@ -493,6 +508,14 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
             <label><input type="radio" name="ueberschrift" value="1"><span>mit Textmarker</span></label>
             <label><input type="radio" name="ueberschrift" value="2"><span>unterstrichen</span></label>
           </div>
+        </fieldset>
+        <fieldset class="einstellung">
+          <legend>Textmarker</legend>
+          <div class="wahl">
+            <label><input type="radio" name="marker" value="1"><span>an</span></label>
+            <label><input type="radio" name="marker" value="0"><span>aus</span></label>
+          </div>
+          <p class="hilfe">Aus: nichts wird farbig markiert, Überschriften werden unterstrichen.</p>
         </fieldset>
         <fieldset class="einstellung">
           <legend>Silbentrennung am Zeilenende</legend>
@@ -738,7 +761,7 @@ const GROESSE_GEDAECHTNIS = 0.75, GROESSE_NEU = Math.sqrt(1 - GROESSE_GEDAECHTNI
 const ORDNUNG = { 1: 0.35, 2: 0.65, 3: 1.0, 4: 1.4, 5: 1.8 };
 const ZEILEN_DRIFT = 0.1, ZEILEN_DRIFT_MAX = 0.1;
 const ANTEIL_BUCHSTABENABSTAND = 0.3, ANTEIL_WORTABSTAND = 0.5;
-const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, papier: 1, ueberschrift: 1, trennung: 1, farbe: 1 };   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
+const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, papier: 1, ueberschrift: 1, marker: 1, trennung: 1, farbe: 1 };   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
 // Stiftfarben wie goodnotes.STIFT_FARBEN (Feld 4 des Strichs); schwarz = Vorbild unverändert
 const STIFT_FARBEN = { 1: null, 2: [0.0, 0.24, 0.72, 1.0] };
 const TRENN_PLATZ = 1.5;   // Kästchen, die am Zeilenende mindestens frei bleiben müssten (setzen.TRENN_PLATZ)
@@ -1039,7 +1062,7 @@ const F = { hochG: 0.7, hochHub: 0.25, hochAbst: 0.03, tiefG: 0.5, tiefSenk: 0.0
   grenzG: 0.55, grenzLuft: 0.08, limG: 0.55, limLuft: 0.1, strichLuft: 0.1, klRand: 0.07, klMin: 0.36 };
 const RECHENZEICHEN = "+–=±·<>≤≥≠≈→⇒⇔";
 const FORMEL_TEILE = / +|[()|]|[+–=±·<>≤≥≠≈→⇒⇔]|[^ ()|+–=±·<>≤≥≠≈→⇒⇔]+/gu;
-const FORMEL_LUFT = 0.08, NORMAL_UNTEN = 0.3, UNTERSTRICH = 0.2;
+const FORMEL_LUFT = 0.08, NORMAL_UNTEN = 0.3, UNTERSTRICH = 0.25;   // Unterstreichung: Abstand unter dem Wort in x-Höhen
 
 function markenAbziehen(eintraege) {   // ⟪ ⟫ entfernen → [Einträge, Spannen (von, bis), Einträge mit freiem Satzzeichen-Schluss]
   const ohne = t => t.replaceAll(AUF, "").replaceAll(ZU, ""), neu = [], spannen = [], frei = new Set();
@@ -1429,13 +1452,13 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
     }
     return { text: "", stuecke: [{ schluessel: "$", variante: 0, striche: st }], formel: true };
   }
-  function linie(x0, x1, y) {  // Unterstreichung: einer der eigenen Bruchstriche, gestreckt
+  function linie(x0, x1, y, oben = false) {  // Unterstreichung: einer der eigenen Bruchstriche, gestreckt; oben: y = Oberkante statt Mitte
     const liste = D.mathe.bruchstriche, n = liste.length;
     if (!n || x1 <= x0) return [];
     const m = [...Array(n).keys()].filter(j => j !== letzte._linie), i = m.length ? z.wahl(m) : 0;
     letzte._linie = i;
     const st = roh(liste[i]), [a0, b0, a1, b1] = rahmen(st), mitte = (b0 + b1) / 2, fx = (x1 - x0) / Math.max(a1 - a0, 1e-6);
-    return st.map(q => affin(q, [fx, 0, 0, fb, x0 - a0 * fx, y - mitte * fb]));
+    return st.map(q => affin(q, [fx, 0, 0, fb, x0 - a0 * fx, y - (oben ? b0 : mitte) * fb]));
   }
 
   /* ---------------- Graphen zeichnen (wie graph.py, Zeichner) */
@@ -1723,7 +1746,9 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       x = r[2] + wortabstand(wtext, typeof n === "string" ? n : "");
     });
     const farbe = D.marker.farben[b.thema % D.marker.farben.length];
-    if (b.unterstrichen && einst.ueberschrift !== 2 && gesetzt.length) spannen = [[0, gesetzt.length - 1, true]];
+    const strich = einst.ueberschrift === 2 || einst.marker === 0;   // Textmarker aus: Überschriften unterstrichen
+    if (b.unterstrichen && !strich && gesetzt.length) spannen = [[0, gesetzt.length - 1, true]];
+    if (einst.marker === 0) spannen = [];
     for (const [von, bis, gerade] of spannen) {   // Regeln: Wort einzeln, Satz/Überschrift durchgehend
       const zeilen = new Map();
       for (const w of gesetzt.slice(von, bis + 1)) {
@@ -1743,7 +1768,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
         linien.push([zw[0].seite, marker(Math.min(...r.map(q => q[0])), x1, zw[0].gl, farbe, !!gerade)]);
       }
     }
-    if (b.unterstrichen && einst.ueberschrift === 2) {
+    if (b.unterstrichen && strich) {
       const gruppen = new Map();
       for (const w of woerter.slice(erstes)) {
         const k = `${w.seite}/${w.zeile}`;
@@ -1753,8 +1778,12 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       for (const ws2 of gruppen.values()) {
         const r = ws2.map(w => rahmen(alle(w)));
         const x0 = Math.min(...r.map(q => q[0])), x1 = Math.max(...r.map(q => q[2]));
-        for (const q of linie(x0 - 0.05 * K, x1 + 0.1 * K, ws2[0].gl + UNTERSTRICH * K)) linien.push([ws2[0].seite, q]);
-        hoehe.dieseUnten = Math.max(hoehe.dieseUnten, (UNTERSTRICH + 0.05) * K);
+        // direkt unter dem Wort: knapp unter dem tiefsten Punkt der Zeile (Unterlängen eingeschlossen), Abstand in
+        // x-Höhen der eigenen Schrift, damit es bei kleiner und großer Schrift gleich aussieht
+        const xh = W.x_hoehe * W.massstab * K, y = Math.max(ws2[0].gl, ...r.map(q => q[3])) + UNTERSTRICH * xh;
+        const st = linie(x0 - 0.05 * K, x1 + 0.1 * K, y, true);
+        for (const q of st) linien.push([ws2[0].seite, q]);
+        if (st.length) hoehe.dieseUnten = Math.max(hoehe.dieseUnten, rahmen(st)[3] - ws2[0].gl + 0.05 * K);
       }
     }
   });
@@ -2766,7 +2795,7 @@ function feldSchreiben(s, f, text, startwert) {
   if (f.art === "linien" && ((f.richtung === "h") === (d % 180 === 0)))
     grund = f.linien.map(a => f.richtung === "h" ? zuInhalt(0, a, d, s.w, s.h)[1] : zuInhalt(a, 0, d, s.w, s.h)[1]).sort((p, q) => p - q);
   const kurz = text.trim().length <= 3 && !text.includes("\n"), pad = 0.15 * K;
-  const einstellung = { ...STANDARD, zeilen: 1, absatz: 1, ueberschrift: einst.ueberschrift };
+  const einstellung = { ...STANDARD, zeilen: 1, absatz: 1, ueberschrift: einst.ueberschrift, marker: einst.marker };
   let gewaehlt = null;
   for (const sk of [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.42, 0.35]) {
     const bw = (u1 - u0) / sk;
@@ -3824,8 +3853,12 @@ async function dateiAnbieten(name, blob) {
 
 /* ---------- Kopie für alle: eigene Schrift einrichten (nur ohne daten.json). lernen.js liest die ausgefüllten
    Probenbögen und baut daraus die Schrift. Sie liegt in IndexedDB („schrift“) und auf Wunsch in einer Sicherungsdatei. */
-const BOEGEN = [["buchstaben", "Buchstaben", "5 Seiten · Pflicht"], ["paare", "Paare", "2 Seiten · für verbundene Schrift"],
-  ["mathe", "Mathe", "5 Seiten · freiwillig, für Formeln"]];
+const BOEGEN = [["buchstaben", "Buchstaben", "Pflicht"], ["paare", "Paare", "für verbundene Schrift"],
+  ["mathe", "Mathe", "freiwillig, für Formeln"]];
+// Seitenzahl je Kästchengröße (normal, 1,5-fach, 2-fach aus grossbogen.py; tests/test_grossbogen.py prüft sie)
+const BOGEN_SEITEN = { "1": [5, 2, 5], "1,5": [15, 8, 10], "2": [19, 10, 13] };
+const GROESSE_NAME = { "1": "normal", "1,5": "größer", "2": "sehr groß" };
+const bogenGroesse = () => document.querySelector('input[name="bogengroesse"]:checked')?.value || "1";
 const SCHRIFT_TEILE = ["glyphen", "werte", "hoehe", "groesse", "mathe", "mitMathebogen", "gebaut"];
 const EIN = { L: null, boegen: {}, ergebnisse: {}, aus: {}, fertig: null };
 async function lernenHolen() { return EIN.L ??= await import("./lernen.js"); }
@@ -3835,27 +3868,32 @@ function einrichtenZeigen(zurueck = false) {
   document.body.dataset.einrichten = "1";
   $("einrichten").hidden = false;
   $("einzurueck").hidden = !zurueck;
-  if (!$("bogenknoepfe").childElementCount) for (const [, name, info] of BOEGEN) {
-    const b = document.createElement("button");
-    b.type = "button";
-    const n = document.createElement("span"), s = document.createElement("small");
-    n.textContent = `Probenbogen ${name}`; s.textContent = info;
-    b.append(n, s);
-    b.addEventListener("click", () => bogenHolen(name));
-    $("bogenknoepfe").append(b);
-  }
+  bogenknoepfeZeigen();
   bogenstandZeigen();
   window.scrollTo(0, 0);
 }
+function bogenknoepfeZeigen() {
+  const g = bogenGroesse();
+  $("bogenknoepfe").replaceChildren(...BOEGEN.map(([, name, info], i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const n = document.createElement("span"), s = document.createElement("small");
+    n.textContent = `Probenbogen ${name}`; s.textContent = `${BOGEN_SEITEN[g][i]} Seiten · ${info}`;
+    b.append(n, s);
+    b.addEventListener("click", () => bogenHolen(name, g));
+    return b;
+  }));
+}
+document.querySelectorAll('input[name="bogengroesse"]').forEach(r => r.addEventListener("change", () => { bogenknoepfeZeigen(); $("holmeldung").textContent = ""; }));
 function einrichtenVerbergen() { delete document.body.dataset.einrichten; $("einrichten").hidden = true; }
-async function bogenHolen(name) {
-  const m = $("holmeldung");
+async function bogenHolen(name, g = "1") {
+  const m = $("holmeldung"), datei = `Probenbogen ${name}${g === "1" ? "" : ` ${g}-fach`}.pdf`;
   m.textContent = "Bogen wird geladen …";
   try {
-    const r = await fetch(encodeURI(`bogen/Probenbogen ${name}.pdf`));
+    const r = await fetch(encodeURI(`bogen/${datei}`));
     if (!r.ok) throw new Error("Der Bogen konnte nicht geladen werden. Lade die Seite neu.");
-    await dateiAnbieten(`Probenbogen ${name}.pdf`, await r.blob());
-    m.textContent = `Probenbogen ${name} gespeichert. Jetzt in GoodNotes öffnen.`;
+    await dateiAnbieten(datei, await r.blob());
+    m.textContent = `${datei.slice(0, -4)} gespeichert. Jetzt in GoodNotes öffnen.`;
   } catch (e) { m.textContent = fehlerText(e, "Der Bogen konnte nicht gespeichert werden."); }
 }
 $("bogendatei").addEventListener("change", async ev => {
@@ -3893,8 +3931,34 @@ function hinweiseAlltag(e) {   // Warnungen von lernen.js, Striche außerhalb de
     else out.push(w.text.replace(/: (\d+) Wortgruppen für (\d+) Wörter – die Wortabstände sind nicht eindeutig$/, (_, a, b) =>
       `: ${a === b ? "Die Wortabstände waren nicht eindeutig" : `${a} statt ${b} Wörter gefunden`}. Nicht schlimm, die App nutzt dann die übrigen Sätze.`));
   }
+  // Kein einziger Satz lesbar (oft bei großer Schrift): ein Hinweis statt sechs, mit Tipp
+  const saetze = e.zeilen.filter(z => z.teil === "C" && e.art !== "mathe").length;
+  const satzWarn = out.filter(t => t.startsWith("Satz „"));
+  if (saetze && satzWarn.length >= saetze) {
+    out.splice(0, out.length, ...out.filter(t => !t.startsWith("Satz „")));
+    out.push("Teil C: Kein Satz war lesbar, die App nimmt für Wort- und Buchstabenabstände Durchschnittswerte. " +
+      "Wenn ein Satz nicht in eine Zeile passt, darfst du ihn über beide Zeilen darunter verteilen (einmal statt zweimal).");
+  }
   for (const [s, n] of aussen) out.push(`Seite ${s}: ${n === 1 ? "Ein Strich liegt" : `${n} Striche liegen`} außerhalb der Zeilen und ${n === 1 ? "wird" : "werden"} nicht benutzt.`);
   return out;
+}
+/* Viele Striche außerhalb der Zeilen oder viele falsch gezählte Proben: meistens ist die Schrift zu groß für die
+   Kästchen. Dann zum nächstgrößeren Bogen raten. */
+function groessenRat() {
+  const zuGross = [];
+  let groesser = null;
+  for (const [art, name] of BOEGEN) {
+    const e = EIN.ergebnisse[art], f = EIN.boegen[art]?.faktor ?? 1;
+    if (!e || f >= 2) continue;
+    const probleme = e.unzugeordnet + e.warnungen.filter(w => / statt \d+ Proben|nicht auf der Karolinie/.test(w.text)).length;
+    if (probleme < 12) continue;
+    zuGross.push(name);
+    const naechst = f < 1.5 && !e.grosseSchrift ? "größer" : "sehr groß";
+    if (groesser !== "sehr groß") groesser = naechst;
+  }
+  if (!zuGross.length) return "";
+  return `${zuGross.join(" und ")}: Viele Striche passen nicht in die Zeilen, auch nicht mit der Anpassung an große Schrift. ` +
+    `Bei Schritt 1 gibt es jetzt Bögen mit größeren Kästchen: „${groesser}“ wählen, ${zuGross.length > 1 ? "die Bögen" : "den Bogen"} neu holen und noch einmal schreiben.`;
 }
 function bogenstandZeigen() {
   const ul = $("bogenstand");
@@ -3903,7 +3967,10 @@ function bogenstandZeigen() {
     const e = EIN.ergebnisse[art], li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("small");
     if (e) {
       const h = hinweiseAlltag(e).length;
-      b.textContent = `✓ ${name}`; s.textContent = `${probenAB(e).length} Proben erkannt` + (h ? `, ${h} ${h === 1 ? "Hinweis" : "Hinweise"}` : "");
+      const f = EIN.boegen[art]?.faktor ?? 1;
+      b.textContent = `✓ ${name}`;
+      s.textContent = (f !== 1 ? `Kästchen ${String(f).replace(".", ",")}-fach · ` : "") + `${probenAB(e).length} Proben erkannt` +
+        (e.grosseSchrift && f === 1 ? " · große Schrift ausgeglichen" : "") + (h ? `, ${h} ${h === 1 ? "Hinweis" : "Hinweise"}` : "");
     } else {
       li.className = "offen";
       b.textContent = name; s.textContent = art === "buchstaben" ? "fehlt noch (Pflicht)" : art === "paare" ? "fehlt noch" : "freiwillig";
@@ -3911,6 +3978,9 @@ function bogenstandZeigen() {
     li.append(b, s);
     ul.append(li);
   }
+  const rat = groessenRat();
+  $("groessenrat").textContent = rat;
+  if (rat) { $("groessenwahl").hidden = false; bogenknoepfeZeigen(); }
   $("probenschritt").hidden = !Object.keys(EIN.ergebnisse).length;
   $("bauschritt").hidden = !EIN.ergebnisse.buchstaben;
 }

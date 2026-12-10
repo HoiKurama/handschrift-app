@@ -295,29 +295,40 @@ function gemesseneGrundlinie(striche) {
 const probeRahmen = p => rahmenL(p.striche);
 
 /** Welcher Bogen ist das? „buchstaben“, „paare“ oder „mathe“ (am grauen Titel). */
-export async function bogenErkennen(bytes) {
-  const doc = await liesGoodnotes(bytes);
+export async function bogenErkennen(bytes) { return bogenAusDokument(await liesGoodnotes(bytes)); }
+/** Wie bogenErkennen, aber aus schon gelesenem Dokument {pdf, seiten: [{pdfSeite, striche}]} (auch für Tests). */
+export async function bogenAusDokument(doc) {
   if (!doc.pdf) throw new Error("In der Datei steckt kein Probenbogen (kein PDF).");
   const seiten = await beschriftungen(doc.pdf);
   const titel = seiten.flat().filter(b => !b.muster).map(b => b.text).join(" ");
   const art = /Probenbogen Paare/.test(titel) ? "paare" : /Probenbogen Mathe/.test(titel) ? "mathe"
     : seiten.flat().some(b => b.muster) ? "buchstaben" : null;
   if (!art) throw new Error("Das ist keiner der Probenbögen.");
-  return { art, doc, seiten, striche: doc.seiten.reduce((a, s) => a + s.striche.length, 0) };
+  // Bögen mit großen Kästchen (grossbogen.py): Titel „Kästchen 1,5-fach“. Alles durch den Faktor teilen,
+  // dann liegt jede Karolinie wie beim normalen Bogen und der Rest des Lesers bleibt gleich.
+  const fm = /Kästchen (\d+(?:,\d+)?)-fach/.exec(titel), faktor = fm ? parseFloat(fm[1].replace(",", ".")) : 1;
+  if (faktor !== 1) {
+    for (const liste of seiten) for (const b of liste) { b.x /= faktor; b.y /= faktor; }
+    for (const s of doc.seiten) s.striche = s.striche.map(q => strecke(q, 1 / faktor));
+  }
+  return { art, doc, seiten, faktor, striche: doc.seiten.reduce((a, s) => a + s.striche.length, 0) };
 }
 
 function zeilenBuchstaben(seiten, grund, nurB) {
   const namen = grund.boegen.namen, zeilen = [];
   seiten.forEach((beschr, i) => {
     const seiteNr = i + 1, muster = beschr.filter(b => b.muster);
+    const teilA = !nurB && beschr.some(b => !b.muster && /^Teil A/.test(b.text));   // normaler Bogen: Seite 1–3
     const spalten = [...new Set(muster.map(b => pyRound(b.x)))].sort((a, b) => a - b);
     for (const b of muster) {
       const gl = grundlinieUnter(b.y), spalte = spalten.indexOf(pyRound(b.x));
-      const xBis = spalte + 1 < spalten.length ? spalten[spalte + 1] - 5 : SEITENBREITE;
+      // bis zur nächsten Beschriftung derselben Zeile; steht rechts keine, gehört die ganze Zeile dazu (große Schrift)
+      const rechts = muster.filter(m => Math.abs(m.y - b.y) < 1 && m.x > b.x + 1).map(m => m.x);
+      const xBis = rechts.length ? Math.min(...rechts) - 5 : SEITENBREITE;
       const text = namen[b.text] ?? b.text;
       if (zeichenVon(text).length > 15) {   // Satz aus Teil C: geschrieben 1 und 3 Kästchen unter die Beschriftung
         for (const k of [1, 3]) zeilen.push({ schluessel: text, teil: "C", seite: seiteNr, grundlinie: gl + k * KARO, xVon: b.x, xBis, erwartet: text.split(/\s+/).filter(Boolean).length, striche: [] });
-      } else if (seiteNr <= 3 && !nurB) zeilen.push({ schluessel: text, teil: "A", seite: seiteNr, grundlinie: gl, xVon: b.x, xBis, erwartet: 5, striche: [] });
+      } else if (teilA) zeilen.push({ schluessel: text, teil: "A", seite: seiteNr, grundlinie: gl, xVon: b.x, xBis, erwartet: 5, striche: [] });
       else zeilen.push({ schluessel: text, teil: "B", seite: seiteNr, grundlinie: gl, xVon: b.x, xBis, erwartet: 3, striche: [] });
     }
   });
@@ -340,13 +351,130 @@ function zeilenMathe(seiten, grund) {
   return zeilen;
 }
 
+/** Wie hoch reicht die Schrift über die Linie? Median je Zeile (Teil A/B), in Kästchen. Kleine Schrift: 0,3 bis 0,46. */
+function schrifthoehe(zeilen) {
+  const h = [];
+  for (const z of zeilen) if (z.teil !== "C" && z.striche.length) h.push((z.grundlinie - Math.min(...z.striche.map(s => rahmenS(s)[1]))) / KARO);
+  return h.length ? median(h) : 0;
+}
+const GROSSE_SCHRIFT = 0.7;   // ab hier (Kästchen über der Linie, etwa doppelt so groß wie kleine Schrift) gleicht der Leser aus
+
+/* Größere Schrift auf dem normalen Bogen: Zwei Zeichen stehen nebeneinander, die Proben des linken reichen dann oft
+   über die rechte Beschriftung hinaus. Solange die Reihenfolge stimmt, ist die ganze Zeile eine Folge von n1 + n2
+   Proben: erst die linken, dann die rechten. Erst die Grenze zwischen übereinanderliegenden Zeilen,
+   dann waagerecht: nur wenn die Zeilen einzeln nicht aufgehen, wird so neu verteilt
+   (bei kleiner Schrift ändert sich nichts). Gibt die Zahl der so ausgeglichenen Zeilenpaare zurück. */
+function groesseAusgleichen(zeilen) {
+  if (schrifthoehe(zeilen) < GROSSE_SCHRIFT) return 0;
+  const reihen = new Map();
+  for (const z of zeilen) {
+    if (z.teil === "C") continue;
+    const k = `${z.seite}/${Math.round(z.grundlinie)}`;
+    if (!reihen.has(k)) reihen.set(k, []);
+    reihen.get(k).push(z);
+  }
+  const geht = (z, schwelle) => { const [g, sch] = gruppen(z.striche, z.erwartet); return g.length === z.erwartet && sch >= schwelle; };
+  let n = 0;
+  // 1. senkrecht: bei großer Schrift greifen Unterlängen und hohe Zeichen (“ ' ´) in die Nachbarzeile. Grenze zwischen
+  //    zwei übereinanderliegenden Zeilen so verschieben, dass beide aufgehen (sonst bleibt sie, wo sie war).
+  const mitte = s => { const r = rahmenS(s); return [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; };
+  const punkte = z => (geht(z, 1.5) ? 2 : gruppen(z.striche, z.erwartet)[0].length === z.erwartet ? 1 : 0);
+  const streuung = z => {   // wie verschieden hoch die Proben einer Zeile sind (Variationskoeffizient)
+    const h = gruppen(z.striche, z.erwartet)[0].map(g => { const r = rahmenL(g); return r[3] - r[1] + 0.05 * KARO; });
+    return h.length > 1 ? pstdev(h) / mittel(h) : 1;
+  };
+  const sortiert = zeilen.filter(z => z.teil !== "C").sort((a, b) => a.seite - b.seite || a.grundlinie - b.grundlinie);
+  for (const l of sortiert) {
+    const u = sortiert.filter(o => o.seite === l.seite && o.grundlinie < l.grundlinie - 1 && o.xVon < l.xBis && l.xVon < o.xBis)
+      .sort((a, b) => b.grundlinie - a.grundlinie)[0];
+    if (!u || l.grundlinie - u.grundlinie > 3.5 * KARO || (geht(u, 1.5) && geht(l, 1.5))) continue;
+    const fest = new Map(), beweglich = [];
+    for (const [z, o] of [[u, l], [l, u]]) for (const s of z.striche) {
+      const [mx] = mitte(s);
+      if (o.xVon <= mx && mx < o.xBis) beweglich.push(s); else fest.set(s, z);
+    }
+    const pu = punkte(u), pl = punkte(l), vorher = pu + pl, alt = [u.striche, l.striche], sv = streuung(u) + streuung(l);
+    let best = null;
+    for (let b = u.grundlinie + 0.2 * KARO; b < l.grundlinie - 0.3 * KARO; b += 0.1 * KARO) {
+      u.striche = [...fest].filter(([, z]) => z === u).map(([s]) => s).concat(beweglich.filter(s => mitte(s)[1] < b));
+      l.striche = [...fest].filter(([, z]) => z === l).map(([s]) => s).concat(beweglich.filter(s => mitte(s)[1] >= b));
+      const qu = punkte(u), ql = punkte(l), p = qu + ql, abstand = Math.abs(b - (l.grundlinie - 1.5 * KARO));
+      if (p > vorher && qu >= pu && ql >= pl && streuung(u) + streuung(l) <= sv + 0.02 && (!best || p > best.p || (p === best.p && abstand < best.abstand))) best = { p, abstand, u: u.striche, l: l.striche };
+    }
+    if (best) { u.striche = nachNr(best.u); l.striche = nachNr(best.l); n++; } else [u.striche, l.striche] = alt;
+  }
+  // 2. waagerecht (siehe oben)
+  for (const reihe of reihen.values()) {
+    reihe.sort((a, b) => a.xVon - b.xVon);
+    for (let i = 0; i + 1 < reihe.length; i++) {
+      const [a, b] = [reihe[i], reihe[i + 1]];
+      if (geht(a, 1.5) && geht(b, 1.5)) continue;
+      const [g, sch] = gruppen([...a.striche, ...b.striche], a.erwartet + b.erwartet);
+      if (g.length !== a.erwartet + b.erwartet || sch < 1.2) continue;
+      a.striche = g.slice(0, a.erwartet).flat();
+      b.striche = g.slice(a.erwartet).flat();
+      n++; i++;
+    }
+  }
+  return n;
+}
+
+/* Große Schrift: Striche ohne Zeile (z. B. ein sehr hohes Integralzeichen) gehören zu der Zeile, deren Striche direkt
+   darüber oder darunter stehen (waagerecht überlappend, senkrecht höchstens 1 Kästchen Luft). */
+function zweiteChance(zeilen, unzugeordnet) {
+  const rest = [];
+  for (const [seiteNr, s] of unzugeordnet) {
+    const [x0, y0, x1, y1] = rahmenS(s), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    let best = null;
+    for (const z of zeilen) {
+      if (z.seite !== seiteNr || !(z.xVon <= mx && mx < z.xBis) || Math.abs(my - z.grundlinie) > 3.5 * KARO) continue;
+      for (const t of z.striche) {
+        const [a0, b0, a1, b1] = rahmenS(t);
+        if (a1 < x0 || a0 > x1) continue;
+        const luft = Math.max(0, b0 - y1, y0 - b1);
+        if (luft < KARO && (!best || luft < best.luft)) best = { z, luft };
+      }
+    }
+    if (best) best.z.striche.push(s); else rest.push([seiteNr, s]);
+  }
+  for (const z of zeilen) z.striche = nachNr(z.striche);
+  return rest;
+}
+
+/* Teil C: „Jeden Satz in die zwei Zeilen darunter“ verstehen manche als einen Satz über beide Zeilen (vor allem bei
+   großer Schrift). Hat keine der beiden Zeilen genug Wortgruppen, zusammen aber genau so viele wie Wörter, werden die
+   Wörter der Reihe nach verteilt. Gibt Map Zeile → {gr, woerter}. */
+function saetzeUeberZweiZeilen(zeilen) {
+  const saetze = new Map(), out = new Map();
+  for (const z of zeilen) if (z.teil === "C") { if (!saetze.has(z.schluessel)) saetze.set(z.schluessel, []); saetze.get(z.schluessel).push(z); }
+  for (const [satz, [a, b]] of saetze) {
+    if (!b || !a.striche.length || !b.striche.length) continue;
+    const woerter = satz.split(/\s+/).filter(Boolean), n = woerter.length;
+    const allein = z => { const [g, sch] = gruppen(z.striche, n); return g.length === n ? sch : 0; };
+    const sa = allein(a), sb = allein(b);
+    // Eine Zeile mit lauter einzeln geschriebenen Buchstaben „geht“ manchmal auch allein auf. Darum zählt nur, ob die
+    // Aufteilung über beide Zeilen deutlich klarer ist (doppelte Trennschärfe). Zwei ganze Abschriften schaffen das nie.
+    let best = null;
+    for (let n1 = 1; n1 < n; n1++) {
+      const [g1, s1] = gruppen(a.striche, n1), [g2, s2] = gruppen(b.striche, n - n1);
+      if (g1.length !== n1 || g2.length !== n - n1) continue;
+      const sch = Math.min(s1, s2);
+      if (sch >= 1.5 && sch >= 2 * Math.max(sa, sb) && (!best || sch > best.sch)) best = { sch, g1, g2, n1 };
+    }
+    if (!best) continue;
+    out.set(a, { gr: best.g1, woerter: woerter.slice(0, best.n1) });
+    out.set(b, { gr: best.g2, woerter: woerter.slice(best.n1) });
+  }
+  return out;
+}
+
 /** Proben eines Bogens. ausschluss: Set mit „Schlüssel Nummer“ (wie ausschluss.txt). Warnungen: {text, schluessel}. */
-export function probenLesen(bogen, grund, ausschluss = new Set()) {
+export function probenLesen(bogen, grund, ausschluss = new Set(), { ausgleich = true } = {}) {
   KARO_VERSATZ = grund.karo_versatz ?? KARO_VERSATZ_STANDARD;
   const mathe = bogen.art === "mathe";
   const zeilen = mathe ? zeilenMathe(bogen.seiten, grund) : zeilenBuchstaben(bogen.seiten, grund, bogen.art === "paare");
   const band = z => mathe ? MATHE_BAND[z.teil] : [1.5, 0.5];
-  const unzugeordnet = [];
+  let unzugeordnet = [];
   for (const seite of bogen.doc.seiten) {
     const eigene = zeilen.filter(z => z.seite === seite.pdfSeite);
     for (const s of seite.striche) {
@@ -355,6 +483,13 @@ export function probenLesen(bogen, grund, ausschluss = new Set()) {
       if (z) z.striche.push(s); else unzugeordnet.push([seite.pdfSeite, s]);
     }
   }
+  const gross = ausgleich && schrifthoehe(zeilen) >= GROSSE_SCHRIFT;
+  if (gross && unzugeordnet.length) unzugeordnet = zweiteChance(zeilen, unzugeordnet);
+  const angepasst = ausgleich ? groesseAusgleichen(zeilen) : 0;
+  const kombi = ausgleich && !mathe ? saetzeUeberZweiZeilen(zeilen) : new Map();
+  // Große Schrift: Unterlängen und Striche in halber Höhe (–, ·) ziehen die gemessene Linie weiter weg. Hinweis erst,
+  // wenn die Probe mehr als 0,5 Kästchen plus die Hälfte des Überstands über GROSSE_SCHRIFT daneben steht.
+  const toleranz = 0.5 * KARO + (ausgleich ? 0.5 * Math.max(0, schrifthoehe(zeilen) - GROSSE_SCHRIFT) * KARO : 0);
   const hoch = new Set(grund.boegen.hoch), proben = [], warnungen = [], abschrift = new Map();
   const warn = (schluessel, text) => warnungen.push({ schluessel, text });
   const aus = (k, nr) => ausschluss.has(`${k} ${nr}`);
@@ -367,15 +502,18 @@ export function probenLesen(bogen, grund, ausschluss = new Set()) {
     }
     if (!mathe || z.teil === "A") {
       const gem = gemesseneGrundlinie(z.striche);
-      const ausnahme = mathe ? z.schluessel === "grad" : hoch.has(z.schluessel);
-      if (gem !== null && Math.abs(gem - z.grundlinie) > 0.5 * KARO && !ausnahme)
+      const ausnahme = (mathe ? z.schluessel === "grad" : hoch.has(z.schluessel))
+        || (toleranz > 0.5 * KARO && STRICHE_WIE_MINUS.includes(z.schluessel));   // Minus & Co. stehen in halber Höhe
+      if (gem !== null && Math.abs(gem - z.grundlinie) > 0.5 * KARO && !ausnahme
+          && (toleranz <= 0.5 * KARO || Math.abs(gewichteteUnterkante(z.striche) - z.grundlinie) > toleranz))
         warn(z.schluessel, `„${z.schluessel.slice(0, 20)}“ (Seite ${z.seite}): steht nicht auf der Karolinie unter der Beschriftung (${((gem - z.grundlinie) / KARO).toFixed(1)} Kästchen daneben)`);
     }
-    const [gr, schaerfe] = gruppen(z.striche, z.erwartet);
+    let [gr, schaerfe] = gruppen(z.striche, z.erwartet);
     if (z.teil === "C") {
       const nrZ = (abschrift.get(z.schluessel) ?? 0) + 1; abschrift.set(z.schluessel, nrZ);
       let woerter = z.schluessel.split(/\s+/).filter(Boolean);
-      if (gr.length !== woerter.length || schaerfe < 1.2) {
+      if (kombi.has(z)) ({ gr, woerter } = kombi.get(z));
+      else if (gr.length !== woerter.length || schaerfe < 1.2) {
         warn(z.schluessel, `Satz „${z.schluessel.slice(0, 20)}…“, Zeile ${nrZ}: ${gr.length} Wortgruppen für ${woerter.length} Wörter – die Wortabstände sind nicht eindeutig`);
         woerter = gr.map(() => "?");
       }
@@ -387,7 +525,7 @@ export function probenLesen(bogen, grund, ausschluss = new Set()) {
     gr.forEach((g, i) => { if (!aus(z.schluessel, i + 1)) proben.push({ schluessel: z.schluessel, teil: z.teil, nr: i + 1, seite: z.seite, grundlinie: z.grundlinie, striche: nachNr(g) }); });
   }
   for (const [seiteNr, s] of unzugeordnet) { const [x0, y0] = rahmenS(s); warn(null, `Strich ohne Zeile auf Seite ${seiteNr} bei x=${Math.round(x0)}, y=${Math.round(y0)}`); }
-  return { art: bogen.art, proben, zeilen, warnungen, unzugeordnet: unzugeordnet.length };
+  return { art: bogen.art, proben, zeilen, warnungen, unzugeordnet: unzugeordnet.length, angepasst, grosseSchrift: gross };
 }
 
 // ------------------------------------------------------------------ Schrift bauen (wie schrift.py)
