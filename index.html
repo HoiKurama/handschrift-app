@@ -496,6 +496,39 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
           </div>
         </fieldset>
         <fieldset class="einstellung">
+          <legend>Zeilen untereinander</legend>
+          <div class="wahl">
+            <label><input type="radio" name="zeilenlage" value="0"><span>genau bündig</span></label>
+            <label><input type="radio" name="zeilenlage" value="1"><span>etwas versetzt</span></label>
+            <label><input type="radio" name="zeilenlage" value="2"><span>deutlich versetzt</span></label>
+          </div>
+          <p class="hilfe">Wie von Hand: Die Zeilen beginnen und enden nicht genau untereinander und laufen leicht schief.</p>
+        </fieldset>
+        <fieldset class="einstellung">
+          <legend>Rand links</legend>
+          <div class="wahl">
+            <label><input type="radio" name="randLinks" value="1"><span>1</span></label>
+            <label><input type="radio" name="randLinks" value="2"><span>2</span></label>
+            <label><input type="radio" name="randLinks" value="3"><span>3</span></label>
+            <label><input type="radio" name="randLinks" value="4"><span>4</span></label>
+            <label><input type="radio" name="randLinks" value="5"><span>5</span></label>
+            <label><input type="radio" name="randLinks" value="6"><span>6</span></label>
+          </div>
+          <p class="hilfe">Kästchen vom linken Papierrand bis zum Zeilenanfang.</p>
+        </fieldset>
+        <fieldset class="einstellung">
+          <legend>Rand rechts</legend>
+          <div class="wahl">
+            <label><input type="radio" name="randRechts" value="1"><span>1</span></label>
+            <label><input type="radio" name="randRechts" value="2"><span>2</span></label>
+            <label><input type="radio" name="randRechts" value="3"><span>3</span></label>
+            <label><input type="radio" name="randRechts" value="4"><span>4</span></label>
+            <label><input type="radio" name="randRechts" value="5"><span>5</span></label>
+            <label><input type="radio" name="randRechts" value="6"><span>6</span></label>
+          </div>
+          <p class="hilfe">Kästchen vom rechten Papierrand, bis wohin geschrieben wird.</p>
+        </fieldset>
+        <fieldset class="einstellung">
           <legend>Papier</legend>
           <div class="wahl">
             <label><input type="radio" name="papier" value="1"><span>Karo</span></label>
@@ -760,8 +793,10 @@ const GROESSE_GEDAECHTNIS = 0.75, GROESSE_NEU = Math.sqrt(1 - GROESSE_GEDAECHTNI
 // Einstellungen wie im Befehl: --zeilen, --absatz, --ordnung (ORDNUNG, ZEILEN_DRIFT … in setzen.py)
 const ORDNUNG = { 1: 0.35, 2: 0.65, 3: 1.0, 4: 1.4, 5: 1.8 };
 const ZEILEN_DRIFT = 0.1, ZEILEN_DRIFT_MAX = 0.1;
+// Zeilen untereinander (ZEILENLAGE_… in setzen.py): Anfang, Ende, Höhe, Schräge je Zeile in Kästchen, Stufe 2 doppelt
+const ZEILENLAGE = { anfang: 0.15, ende: 0.5, hoehe: 0.03, schraeg: 0.06 }, RAND_STANDARD = 2;
 const ANTEIL_BUCHSTABENABSTAND = 0.3, ANTEIL_WORTABSTAND = 0.5;
-const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, papier: 1, ueberschrift: 1, marker: 1, trennung: 1, farbe: 1 };   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
+const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, zeilenlage: 1, randLinks: 2, randRechts: 2, papier: 1, ueberschrift: 1, marker: 1, trennung: 1, farbe: 1 };   // zeilenlage 0 bündig, 1 etwas, 2 deutlich versetzt; randLinks/randRechts Kästchen vom Papierrand   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
 // Stiftfarben wie goodnotes.STIFT_FARBEN (Feld 4 des Strichs); schwarz = Vorbild unverändert
 const STIFT_FARBEN = { 1: null, 2: [0.0, 0.24, 0.72, 1.0] };
 const TRENN_PLATZ = 1.5;   // Kästchen, die am Zeilenende mindestens frei bleiben müssten (setzen.TRENN_PLATZ)
@@ -1222,7 +1257,11 @@ function graphPlanen(g) {
 
 function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLayout = null, start = 0) {   // start: Heft, erste Zeile (ab P.erste)   // rahmenLayout {L, P}: z. B. ein Feld auf einem Arbeitsblatt
   // neu: Wortnummer → wie oft angetippt; dieses Wort bekommt eigenen Zufall, alle anderen bleiben gleich
-  const W = D.werte, K = D.karo, L = rahmenLayout?.L || D.layout, letzte = {};
+  const W = D.werte, K = D.karo, letzte = {};
+  // Rand (rand_layout in setzen.py): je Kästchen mehr rückt der Text eines weiter nach innen; nicht in Feldern
+  const L = rahmenLayout?.L || { ...D.layout, links: D.layout.links + ((einst.randLinks ?? RAND_STANDARD) - RAND_STANDARD) * K,
+    rechts: D.layout.rechts - ((einst.randRechts ?? RAND_STANDARD) - RAND_STANDARD) * K };
+  const zl = rahmenLayout ? 0 : (einst.zeilenlage ?? 0);
   let z = Zufall(startwert), wortNr = 0, groesseLauf = 0;
   const P = rahmenLayout?.P || D.papiere[PAPIER(einst.papier)].layout, A = P.abstand, linieY = k => P.versatz + k * A;
   const za = einst.zeilen, luecke = einst.absatz, u = ORDNUNG[einst.ordnung];
@@ -1623,6 +1662,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
   /* ---------------- Zeilen und Seiten (wie setzen.py) */
   const letzterVersatz = Math.floor((L.hoehe - linieY(P.erste)) / (za * A)) * za - za;
   let seite = 0, zeile = 0, versatz = 0, x = L.links, drift = 0;
+  const lage = { anfang: 0, rechts: L.rechts, hoehe: 0, schraeg: 0 };
   let datumLinie = null;   // im Heft: Datum rechts in der Startzeile, Text eine Zeile tiefer
   if (start > 0) {
     versatz = start;
@@ -1638,18 +1678,27 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       drift = Math.max(-grenze, Math.min(grenze, ende)) / (L.rechts - L.links);
     }
   };
+  const neueLage = () => {   // jede Zeile etwas anders als die vorige (nur bei zeilenlage ≥ 1 gewürfelt)
+    if (!zl) return;
+    const g = (sigma, unten, oben) => Math.max(unten * sigma, Math.min(oben * sigma, z.gauss(0, sigma)));
+    lage.anfang = g(ZEILENLAGE.anfang * zl * K, -1.5, 2);
+    lage.rechts = L.rechts - Math.abs(g(ZEILENLAGE.ende * zl * K, -2, 2));
+    lage.hoehe = g(ZEILENLAGE.hoehe * zl * K, -2, 2);
+    lage.schraeg = g(ZEILENLAGE.schraeg * zl * K, -2, 2) / (L.rechts - L.links);
+  };
   const neueZeile = schritt => {
     zeile++; versatz += schritt;
     if (hoehe.leer && hoehe.schritt !== null) hoehe.schritt += schritt;
     else { hoehe.vorigeUnten = Math.max(hoehe.dieseUnten, NORMAL_UNTEN * K); hoehe.schritt = schritt; }
     hoehe.dieseUnten = 0; hoehe.extra = 0; hoehe.leer = true;
     if (versatz > letzterVersatz) { seite++; zeile = 0; versatz = 0; hoehe.schritt = null; }
-    x = L.links; neueDrift();
+    x = L.links; neueDrift(); neueLage();
   };
   const seiteNochLeer = () => seite > 0 && zeile === 0 && !woerter.some(w => w.seite === seite);
   function setzen(w, xLinks) {
     let ziel = grundlinie() + K * z.gauss(W.grundlinie_mittel, W.grundlinie_streuung * u);
     if (drift) ziel += drift * (xLinks - L.links);
+    if (zl) ziel += lage.hoehe + lage.schraeg * (xLinks - L.links);
     const dy = ziel - unterkante(w), dx = xLinks - rahmen(alle(w))[0];
     w.stuecke.forEach(s => { s.striche = verschoben(s.striche, dx, dy); });
     w.seite = seite; w.zeile = zeile; w.gl = grundlinie();
@@ -1669,11 +1718,12 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
     }
   }
 
-  neueDrift();
+  neueDrift(); neueLage();
+  let anfang = L.links;
   bloecke.forEach((b, a) => {
     if (a && !seiteNochLeer()) { const v = bloecke[a - 1]; neueZeile(v.text.trim() ? za : (v.frei || luecke)); }
     const links = b.einzug ? L.links + b.einzug * K : L.links;
-    x = links;
+    x = anfang = links + lage.anfang;
     if (b.tabelle) {   // Tabelle von Hand (wie tabelle.py)
       const plan = tabellePlanen(b.tabelle, L.rechts - links);
       if (!plan) { hinweise.push("Eine Tabelle ist zu breit für die Seite und wurde weggelassen."); return; }
@@ -1692,8 +1742,8 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
     const erstes = woerter.length;
     if (b.marke && b.text.trim()) {
       const m = wort(b.marke);
-      setzen(m, links - K); woerter.push(m); hoehe.leer = false;
-      x = Math.max(links, rahmen(alle(m))[2] + wortabstand("", ""));
+      setzen(m, anfang - K); woerter.push(m); hoehe.leer = false;
+      x = Math.max(anfang, rahmen(alle(m))[2] + wortabstand("", ""));
     }
     let ws = b.text.includes("$") ? formelEintraege(b.text) : b.text.split(/\s+/).filter(Boolean);
     let spannen = [], schlussFrei = new Set();
@@ -1717,8 +1767,8 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       let w = neu[nr] ? (bauen(), nebenbei(bauen, 0)) : bauen();
       w.nr = nr;
       let r = rahmen(alle(w));
-      if (x > links && x + (r[2] - r[0]) > L.rechts) {
-        const platz = L.rechts - x;
+      if (x > anfang && x + (r[2] - r[0]) > lage.rechts) {
+        const platz = lage.rechts - x;
         // Trennung immer mit eigenem Zufall: so ändert sie nichts an den Wörtern danach
         const teil = darfTrennen && wtext && platz >= TRENN_PLATZ * K ? nebenbei(() => {
           for (const stelle of trennstellen(wtext).reverse()) {
@@ -1735,7 +1785,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
           hoehe.dieseUnten = Math.max(hoehe.dieseUnten, rahmen(alle(v))[3] - v.gl);
           w = rest; w.nr = nr; r = rahmen(alle(w));
         }
-        neueZeile(za); x = links;
+        neueZeile(za); x = anfang = links + lage.anfang;
       }
       setzen(w, x);
       if (w.formel) platzFuerFormel(w);
