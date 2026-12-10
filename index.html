@@ -794,7 +794,7 @@ const GROESSE_GEDAECHTNIS = 0.75, GROESSE_NEU = Math.sqrt(1 - GROESSE_GEDAECHTNI
 const ORDNUNG = { 1: 0.35, 2: 0.65, 3: 1.0, 4: 1.4, 5: 1.8 };
 const ZEILEN_DRIFT = 0.1, ZEILEN_DRIFT_MAX = 0.1;
 // Zeilen untereinander (ZEILENLAGE_… in setzen.py): Anfang, Ende, Höhe, Schräge je Zeile in Kästchen, Stufe 2 doppelt
-const ZEILENLAGE = { anfang: 0.15, ende: 0.5, hoehe: 0.03, schraeg: 0.06 }, RAND_STANDARD = 2;
+const ZEILENLAGE = { anfang: 0.15, ende: 0.5, hoehe: 0.03, schraeg: 0.06, eng: 0.6 }, RAND_STANDARD = 2;   // eng: Faktor bei Zeilenabstand 1
 const ANTEIL_BUCHSTABENABSTAND = 0.3, ANTEIL_WORTABSTAND = 0.5;
 const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, zeilenlage: 1, randLinks: 2, randRechts: 2, papier: 1, ueberschrift: 1, marker: 1, trennung: 1, farbe: 1 };   // zeilenlage 0 bündig, 1 etwas, 2 deutlich versetzt; randLinks/randRechts Kästchen vom Papierrand   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
 // Stiftfarben wie goodnotes.STIFT_FARBEN (Feld 4 des Strichs); schwarz = Vorbild unverändert
@@ -1261,7 +1261,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
   // Rand (rand_layout in setzen.py): je Kästchen mehr rückt der Text eines weiter nach innen; nicht in Feldern
   const L = rahmenLayout?.L || { ...D.layout, links: D.layout.links + ((einst.randLinks ?? RAND_STANDARD) - RAND_STANDARD) * K,
     rechts: D.layout.rechts - ((einst.randRechts ?? RAND_STANDARD) - RAND_STANDARD) * K };
-  const zl = rahmenLayout ? 0 : (einst.zeilenlage ?? 0);
+  const zl = rahmenLayout ? 0 : (einst.zeilenlage ?? 0) * (einst.zeilen === 1 ? ZEILENLAGE.eng : 1);
   let z = Zufall(startwert), wortNr = 0, groesseLauf = 0;
   const P = rahmenLayout?.P || D.papiere[PAPIER(einst.papier)].layout, A = P.abstand, linieY = k => P.versatz + k * A;
   const za = einst.zeilen, luecke = einst.absatz, u = ORDNUNG[einst.ordnung];
