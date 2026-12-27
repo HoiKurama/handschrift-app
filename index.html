@@ -1835,7 +1835,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       if (d > 1e-6) { bahn.push(q); s.push(s[s.length - 1] + d); }
     }
     if (bahn.length < 2) return null;
-    const gesamt = s[s.length - 1], knoten = Math.max(2, Math.floor(gesamt / (0.8 * K)) + 2);
+    const gesamt = s[s.length - 1], knoten = Math.max(2, Math.floor(gesamt / (1.6 * K)) + 2);
     const vers = Array.from({ length: knoten }, () => z.gauss(0, G.zittern * K));
     const n = Math.max(2, Math.floor(gesamt / (0.12 * K)) + 1), aus = [];
     let j = 0;
@@ -1843,7 +1843,10 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       const t = gesamt * k / n;
       while (j < s.length - 2 && s[j + 1] < t) j++;
       const seg = Math.max(s[j + 1] - s[j], 1e-9), u = (t - s[j]) / seg, [ax, ay] = bahn[j], [bx, by] = bahn[j + 1];
-      const q = t / gesamt * (knoten - 1), i = Math.min(Math.floor(q), knoten - 2), v = vers[i] + (vers[i + 1] - vers[i]) * (q - i);
+      const q = t / gesamt * (knoten - 1), i = Math.min(Math.floor(q), knoten - 2);
+      // weich von Wert zu Wert (wie graph.py), sonst bekommt die Kurve an jedem Knoten einen Knick
+      const v0 = vers[i], v1 = vers[i + 1], r = q - i, m0 = i ? (v1 - vers[i - 1]) / 2 : 0, m1 = i + 2 < knoten ? (vers[i + 2] - v0) / 2 : 0;
+      const v = v0 + r * (m0 + r * (3 * (v1 - v0) - 2 * m0 - m1 + r * (2 * (v0 - v1) + m0 + m1)));
       aus.push([ax + (bx - ax) * u - (by - ay) / seg * v, ay + (by - ay) * u + (bx - ax) / seg * v]);
     }
     const k = [];
@@ -1855,7 +1858,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
   const zahltext = v => String(Number(v.toPrecision(6))).replace(".", ",").replace("-", "–");
   function graphZeichnen(p, links, oben) {
     const X0 = links + (Math.ceil(-p.a * p.ux) + 1) * K, Y0 = oben + (Math.ceil(Math.max(p.d, 0) * p.uy) + 1) * K;
-    const X = v => X0 + v * p.ux * K, Y = v => Y0 - v * p.uy * K, out = [];
+    const X = v => X0 + v * p.ux * K, Y = v => Y0 - v * p.uy * K, out = [], namen = [];   // namen: Kästen der schon gesetzten Kurvennamen
     const xa = X(p.a) - 0.5 * K, xe = X(p.b) + 0.8 * K, ya = Y(p.c) + 0.5 * K, ye = Y(p.d) - 0.8 * K;
     out.push(...gPfeil(xe - xa).map(q => affin(q, [1, 0, 0, 1, xa, Y0])));
     out.push(...gPfeil(ya - ye).map(q => affin(q, [0, 1, -1, 0, X0, ya])));   // nach oben gedreht
@@ -1890,9 +1893,12 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       for (const t of stuecke) { const s = gKurve(t); if (s) out.push(s); }
       if (name && stuecke.length) {
         const rechts = stuecke.reduce((a, t) => t[t.length - 1][0] > a[a.length - 1][0] ? t : a), [ex, ey] = rechts[rechts.length - 1];
-        const w = gWort(name, 0.8), [, , wx1, wy1] = rahmen(w);
+        const w = gWort(name, 0.8), [wx0, wy0, wx1, wy1] = rahmen(w);
         const lx = ex + 0.15 * K + wx1 < X(p.b) + 1.2 * K ? ex + 0.15 * K : ex - 0.2 * K - wx1;
-        out.push(...verschoben(w, lx, ey - 0.15 * K - wy1));
+        let ly = ey - 0.15 * K - wy1;
+        if (namen.some(b => lx + wx0 < b[2] && b[0] < lx + wx1 && ly + wy0 < b[3] && b[1] < ly + wy1)) ly = Math.max(...namen.map(b => b[3])) + 0.15 * K - wy0;   // zwei Kurven enden fast gleich: Name darunter
+        namen.push([lx + wx0, ly + wy0, lx + wx1, ly + wy1]);
+        out.push(...verschoben(w, lx, ly));
       }
     }
     return out;
