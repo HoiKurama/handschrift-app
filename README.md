@@ -15,7 +15,8 @@ Du brauchst ein iPad mit Stift und GoodNotes.
    - **Buchstaben** (Pflicht)
    - **Paare** (damit die Schrift verbunden aussieht)
    - **Mathe** (freiwillig; ohne ihn nimmt die App einfache Ersatz-Zeichen für Formeln)
-3. Schreib mit deinem normalen Stift hinter jede blaue Beschriftung, was oben auf der Seite steht.
+3. Schreib mit dem Kugelschreiber von GoodNotes hinter jede blaue Beschriftung, was oben auf der Seite steht:
+   einzelne Zeichen 5-mal, Paare und Wörter 3-mal nebeneinander. Alle Bögen dürfen im selben Heft liegen.
    Schreib wie immer, nicht schöner als sonst. Insgesamt etwa eine Dreiviertelstunde.
 4. In GoodNotes: „Teilen“ → „Exportieren“ → Format **GoodNotes** → „In Dateien sichern“.
    (Nicht als PDF, nur im GoodNotes-Format stecken deine Striche.)

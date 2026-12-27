@@ -113,7 +113,7 @@ function strichLesen(daten) {   // → {start, stuecke, breite, nr} oder null; w
 }
 const schl = v => v === undefined ? "\u0000" : (typeof v === "number" ? "#" + v : latin1(v));
 function seiteLesen(name, b) {
-  const seite = { datei: name, striche: [], pdfSeite: 0, schluessel: "", karo: null };
+  const seite = { datei: name, striche: [], pdfSeite: 0, schluessel: "", karo: null, unlesbar: 0 };
   const nummern = new Map(), geloescht = new Set();
   for (const d of datensaetze(b)) {
     const p = pbLesen(d);
@@ -128,7 +128,7 @@ function seiteLesen(name, b) {
     if (daten === undefined) continue;
     if (geloescht.has(schl(feld(inhalt, 1))) || feld(inhalt, 14) === 1) continue;
     let s;
-    try { s = strichLesen(daten); } catch { continue; }   // anderes Objekt (Form, Text …)
+    try { s = strichLesen(daten); } catch { seite.unlesbar++; continue; }   // anderes Objekt (Form, Text …)
     if (s) { s.nr = nummern.get(schl(feld(inhalt, 1))) ?? 0; seite.striche.push(s); }
   }
   return seite;
@@ -142,7 +142,7 @@ function seitenAngaben(ereignisse) {
       let p; try { p = pbLesen(v); } catch { continue; }
       if (f === 2 && feld(p, 8) !== undefined && feld(p, 5) !== undefined) {
         const karo = feld(p, 7);
-        papier.set(schl(feld(p, 2)), { pdfSeite: feld(p, 5),
+        papier.set(schl(feld(p, 2)), { pdfSeite: feld(p, 5), anhang: feld(p, 4) instanceof Uint8Array ? txt(feld(p, 4)) : "",
           karo: karo instanceof Uint8Array ? new DataView(karo.buffer, karo.byteOffset, 8).getFloat64(0, true) : null });
       } else if (f === 54 && feld(p, 3) !== undefined) {
         const id = feld(p, 2), k = schl(id);
@@ -161,18 +161,24 @@ function seitenAngaben(ereignisse) {
   }
   return out;
 }
-/** GoodNotes-Datei (Bytes) → {seiten, pdf}; Seiten in GoodNotes-Reihenfolge. */
+/** GoodNotes-Datei (Bytes) → {seiten, pdf}; Seiten in GoodNotes-Reihenfolge, jede mit ihrem Hintergrund (s.pdf).
+    pdf ist das erste PDF der Datei. s.unlesbar zählt Objekte, die keine bekannten Stiftstriche sind. */
 export async function liesGoodnotes(bytes) {
   const eintraege = await zipLesen(bytes);
   const seiten = eintraege.filter(e => e.name.startsWith("notes/")).map(e => seiteLesen(e.name, e.daten));
   const ev = eintraege.find(e => e.name === "index.events.pb");
   const angaben = ev ? seitenAngaben(ev.daten) : new Map();
+  const istPdf = e => e.name.startsWith("attachments/") && latin1(e.daten.subarray(0, 5)) === "%PDF-";
+  const pdf = eintraege.find(istPdf)?.daten ?? null;
+  const pfade = new Map(), ia = eintraege.find(e => e.name === "index.attachments.pb");   // Anhang-Kennung → Datei
+  if (ia) for (const d of datensaetze(ia.daten)) { try { const p = pbLesen(d); pfade.set(txt(feld(p, 1)), txt(feld(p, 2))); } catch {} }
+  const pdfVon = id => eintraege.find(e => e.name === (pfade.get(id) ?? "attachments/" + id) && istPdf(e))?.daten ?? null;
   for (const s of seiten) {
     let a = {}; try { a = angaben.get(uuidZahl(s.datei.split("/")[1]).toString()) || {}; } catch {}
     s.pdfSeite = a.pdfSeite ?? 0; s.karo = a.karo ?? null; s.schluessel = a.schluessel ?? "";
+    s.pdf = a.anhang ? pdfVon(a.anhang) : pdf;
   }
   seiten.sort((a, b) => a.schluessel < b.schluessel ? -1 : a.schluessel > b.schluessel ? 1 : a.pdfSeite - b.pdfSeite);
-  const pdf = eintraege.find(e => e.name.startsWith("attachments/") && latin1(e.daten.subarray(0, 5)) === "%PDF-")?.daten ?? null;
   return { seiten, pdf };
 }
 
@@ -294,12 +300,29 @@ function gemesseneGrundlinie(striche) {
 }
 const probeRahmen = p => rahmenL(p.striche);
 
-/** Welcher Bogen ist das? „buchstaben“, „paare“ oder „mathe“ (am grauen Titel). */
-export async function bogenErkennen(bytes) { return bogenAusDokument(await liesGoodnotes(bytes)); }
+/** Alle Probenbögen einer Datei. Viele legen die Bögen in ein gemeinsames Heft: Dann gehört jede Seite zu dem PDF,
+    das ihr Hintergrund ist. Andere Seiten im Heft werden übergangen; liegt ein Bogen doppelt drin, zählt der mit
+    den meisten Strichen. */
+export async function boegenErkennen(bytes) {
+  const doc = await liesGoodnotes(bytes), gruppen = new Map(), gefunden = new Map();
+  for (const s of doc.seiten) if (s.pdf) { if (!gruppen.has(s.pdf)) gruppen.set(s.pdf, []); gruppen.get(s.pdf).push(s); }
+  if (!gruppen.size) throw new Error("In der Datei steckt kein Probenbogen (kein PDF).");
+  let fehler;
+  for (const [pdf, seiten] of gruppen) {
+    let b;
+    try { b = await bogenAusDokument({ pdf, seiten }); } catch (e) { fehler = e; continue; }
+    if (!gefunden.has(b.art) || b.striche > gefunden.get(b.art).striche) gefunden.set(b.art, b);
+  }
+  if (!gefunden.size) throw gruppen.size > 1 ? new Error("In dem Heft ist keiner der Probenbögen.") : fehler;
+  return [...gefunden.values()];
+}
+/** Der erste Bogen einer Datei: „buchstaben“, „paare“ oder „mathe“ (am grauen Titel). */
+export async function bogenErkennen(bytes) { return (await boegenErkennen(bytes))[0]; }
 /** Wie bogenErkennen, aber aus schon gelesenem Dokument {pdf, seiten: [{pdfSeite, striche}]} (auch für Tests). */
 export async function bogenAusDokument(doc) {
   if (!doc.pdf) throw new Error("In der Datei steckt kein Probenbogen (kein PDF).");
-  const seiten = await beschriftungen(doc.pdf);
+  let seiten;
+  try { seiten = await beschriftungen(doc.pdf); } catch { throw new Error("Das ist keiner der Probenbögen."); }
   const titel = seiten.flat().filter(b => !b.muster).map(b => b.text).join(" ");
   const art = /Probenbogen Paare/.test(titel) ? "paare" : /Probenbogen Mathe/.test(titel) ? "mathe"
     : seiten.flat().some(b => b.muster) ? "buchstaben" : null;
@@ -311,7 +334,8 @@ export async function bogenAusDokument(doc) {
     for (const liste of seiten) for (const b of liste) { b.x /= faktor; b.y /= faktor; }
     for (const s of doc.seiten) s.striche = s.striche.map(q => strecke(q, 1 / faktor));
   }
-  return { art, doc, seiten, faktor, striche: doc.seiten.reduce((a, s) => a + s.striche.length, 0) };
+  return { art, doc, seiten, faktor, striche: doc.seiten.reduce((a, s) => a + s.striche.length, 0),
+    unlesbar: doc.seiten.reduce((a, s) => a + (s.unlesbar ?? 0), 0) };
 }
 
 function zeilenBuchstaben(seiten, grund, nurB) {
@@ -444,6 +468,13 @@ function zweiteChance(zeilen, unzugeordnet) {
 /* Teil C: „Jeden Satz in die zwei Zeilen darunter“ verstehen manche als einen Satz über beide Zeilen (vor allem bei
    großer Schrift). Hat keine der beiden Zeilen genug Wortgruppen, zusammen aber genau so viele wie Wörter, werden die
    Wörter der Reihe nach verteilt. Gibt Map Zeile → {gr, woerter}. */
+/* Passen die Gruppen zu den Wörtern? Streuung der Breite je Buchstabe (logarithmisch): richtige Zuordnung etwa 0,2 bis 0,3,
+   Wortstücke statt Wörter über 0,6. */
+function wortPassung(gr, woerter) {
+  if (gr.length !== woerter.length || gr.length < 2) return Infinity;
+  return pstdev(gr.map((g, i) => { const r = rahmenL(g); return Math.log((r[2] - r[0] + 0.1 * KARO) / (zeichenVon(woerter[i]).length * KARO)); }));
+}
+const WORT_PASST = 0.45, WORT_PASST_NICHT = 0.6;
 function saetzeUeberZweiZeilen(zeilen) {
   const saetze = new Map(), out = new Map();
   for (const z of zeilen) if (z.teil === "C") { if (!saetze.has(z.schluessel)) saetze.set(z.schluessel, []); saetze.get(z.schluessel).push(z); }
@@ -454,18 +485,65 @@ function saetzeUeberZweiZeilen(zeilen) {
     const sa = allein(a), sb = allein(b);
     // Eine Zeile mit lauter einzeln geschriebenen Buchstaben „geht“ manchmal auch allein auf. Darum zählt nur, ob die
     // Aufteilung über beide Zeilen deutlich klarer ist (doppelte Trennschärfe). Zwei ganze Abschriften schaffen das nie.
-    let best = null;
+    // Zweiter Weg: Stehen die Buchstaben einzeln, sind die Lücken kein klares Zeichen. Dann entscheiden die Wortbreiten.
+    const ganz = Math.min(...[a, b].map(z => wortPassung(gruppen(z.striche, n)[0], woerter)));
+    let best = null, breite = null;
     for (let n1 = 1; n1 < n; n1++) {
       const [g1, s1] = gruppen(a.striche, n1), [g2, s2] = gruppen(b.striche, n - n1);
       if (g1.length !== n1 || g2.length !== n - n1) continue;
-      const sch = Math.min(s1, s2);
+      const sch = Math.min(s1, s2), passt = wortPassung([...g1, ...g2], woerter);
+      if (sch > 1 && passt < WORT_PASST && passt < 0.6 * ganz && (!breite || passt < breite.passt)) breite = { passt, g1, g2, n1 };
       if (sch >= 1.5 && sch >= 2 * Math.max(sa, sb) && (!best || sch > best.sch)) best = { sch, g1, g2, n1 };
     }
+    best ??= breite;
     if (!best) continue;
     out.set(a, { gr: best.g1, woerter: woerter.slice(0, best.n1) });
     out.set(b, { gr: best.g2, woerter: woerter.slice(best.n1) });
   }
   return out;
+}
+
+/* Manche schreiben jedes Zeichen nur 1- oder 2-mal statt 5- bzw. 3-mal. Dann darf die Zeile nicht in die erwartete Zahl
+   von Stücken zerlegt werden (aus „be“ würden sonst „b“ und „e“). Woran man es merkt: In den meisten Zeilen eines Teils
+   gibt es weniger Stücke mit echtem Abstand (ab 0,5 Kästchen) als erwartet, und die normale Teilung ergibt
+   ungleiche Stücke. Setzt dann z.erwartet und gibt [{teil, statt, meist}] zurück. */
+const PROBEN_ABSTAND = 0.5;
+function wenigeProben(zeilen) {
+  const out = [];
+  const stuecke = z => {
+    const r = z.striche.map(rahmenS).sort((a, b) => a[0] - b[0]); let n = 1, rechts = r[0][2];
+    for (const q of r.slice(1)) { if (q[0] - rechts >= PROBEN_ABSTAND * KARO) n++; rechts = Math.max(rechts, q[2]); }
+    return n;
+  };
+  const gleichmaessig = z => {
+    const [g] = gruppen(z.striche, z.erwartet);
+    if (g.length !== z.erwartet) return false;
+    const b = g.map(q => { const r = rahmenL(q); return r[2] - r[0] + 0.1 * KARO; });
+    return pstdev(b) / mittel(b) < 0.35;
+  };
+  for (const teil of ["A", "B"]) {
+    const eigene = zeilen.filter(z => z.teil === teil && z.striche.length && z.erwartet > 1);
+    if (eigene.length < 5) continue;
+    const zahl = new Map(eigene.map(z => [z, stuecke(z)])), statt = eigene[0].erwartet;
+    if (eigene.filter(z => zahl.get(z) < statt).length <= eigene.length / 2 || eigene.filter(gleichmaessig).length >= eigene.length / 2) continue;
+    for (const z of eigene) z.erwartet = Math.min(statt, zahl.get(z));
+    out.push({ teil, statt, meist: median([...zahl.values()]) });
+  }
+  return out;
+}
+/* Teil C: erwartet sind die Sätze 1 und 3 Kästchen unter der Beschriftung. Wer eine Zeile Luft lässt, schreibt auf 2 und 4.
+   Verschiebt die beiden Zeilen eines Satzes, wenn die Striche dort deutlich besser aufsitzen. */
+function saetzeTiefer(zeilen, seiten) {
+  const saetze = new Map();
+  for (const z of zeilen) if (z.teil === "C") { if (!saetze.has(z.schluessel)) saetze.set(z.schluessel, []); saetze.get(z.schluessel).push(z); }
+  for (const paar of saetze.values()) {
+    if (paar.length !== 2) continue;
+    const oben = paar[0].grundlinie - KARO, r = seiten.filter(s => s.pdfSeite === paar[0].seite).flatMap(s => s.striche.map(rahmenS))
+      .filter(q => { const m = (q[1] + q[3]) / 2; return m > oben && m < oben + 4.5 * KARO; });
+    if (r.length < 5) continue;
+    const daneben = d => summe(r.map(q => Math.min(...paar.map(z => Math.abs(q[3] - z.grundlinie - d))) * (q[3] - q[1] + 0.1)));
+    if (daneben(KARO) < 0.6 * daneben(0)) for (const z of paar) z.grundlinie += KARO;
+  }
 }
 
 /** Proben eines Bogens. ausschluss: Set mit „Schlüssel Nummer“ (wie ausschluss.txt). Warnungen: {text, schluessel}. */
@@ -474,6 +552,7 @@ export function probenLesen(bogen, grund, ausschluss = new Set(), { ausgleich = 
   const mathe = bogen.art === "mathe";
   const zeilen = mathe ? zeilenMathe(bogen.seiten, grund) : zeilenBuchstaben(bogen.seiten, grund, bogen.art === "paare");
   const band = z => mathe ? MATHE_BAND[z.teil] : [1.5, 0.5];
+  if (ausgleich && !mathe) saetzeTiefer(zeilen, bogen.doc.seiten);
   let unzugeordnet = [];
   for (const seite of bogen.doc.seiten) {
     const eigene = zeilen.filter(z => z.seite === seite.pdfSeite);
@@ -485,6 +564,7 @@ export function probenLesen(bogen, grund, ausschluss = new Set(), { ausgleich = 
   }
   const gross = ausgleich && schrifthoehe(zeilen) >= GROSSE_SCHRIFT;
   if (gross && unzugeordnet.length) unzugeordnet = zweiteChance(zeilen, unzugeordnet);
+  const wenig = ausgleich ? wenigeProben(zeilen) : [];
   const angepasst = ausgleich ? groesseAusgleichen(zeilen) : 0;
   const kombi = ausgleich && !mathe ? saetzeUeberZweiZeilen(zeilen) : new Map();
   // Große Schrift: Unterlängen und Striche in halber Höhe (–, ·) ziehen die gemessene Linie weiter weg. Hinweis erst,
@@ -492,6 +572,7 @@ export function probenLesen(bogen, grund, ausschluss = new Set(), { ausgleich = 
   const toleranz = 0.5 * KARO + (ausgleich ? 0.5 * Math.max(0, schrifthoehe(zeilen) - GROSSE_SCHRIFT) * KARO : 0);
   const hoch = new Set(grund.boegen.hoch), proben = [], warnungen = [], abschrift = new Map();
   const warn = (schluessel, text) => warnungen.push({ schluessel, text });
+  for (const w of wenig) warn(null, `Teil ${w.teil}: meistens nur ${w.meist}-mal statt ${w.statt}-mal geschrieben. Das geht, aber gleiche Buchstaben sehen sich dann im Text sehr ähnlich.`);
   const aus = (k, nr) => ausschluss.has(`${k} ${nr}`);
   for (const z of zeilen) {
     if (z.teil === "C" && mathe) {
@@ -513,7 +594,7 @@ export function probenLesen(bogen, grund, ausschluss = new Set(), { ausgleich = 
       const nrZ = (abschrift.get(z.schluessel) ?? 0) + 1; abschrift.set(z.schluessel, nrZ);
       let woerter = z.schluessel.split(/\s+/).filter(Boolean);
       if (kombi.has(z)) ({ gr, woerter } = kombi.get(z));
-      else if (gr.length !== woerter.length || schaerfe < 1.2) {
+      else if (gr.length !== woerter.length || schaerfe < 1.2 || (ausgleich && wortPassung(gr, woerter) > WORT_PASST_NICHT)) {
         warn(z.schluessel, `Satz „${z.schluessel.slice(0, 20)}…“, Zeile ${nrZ}: ${gr.length} Wortgruppen für ${woerter.length} Wörter – die Wortabstände sind nicht eindeutig`);
         woerter = gr.map(() => "?");
       }
@@ -525,7 +606,7 @@ export function probenLesen(bogen, grund, ausschluss = new Set(), { ausgleich = 
     gr.forEach((g, i) => { if (!aus(z.schluessel, i + 1)) proben.push({ schluessel: z.schluessel, teil: z.teil, nr: i + 1, seite: z.seite, grundlinie: z.grundlinie, striche: nachNr(g) }); });
   }
   for (const [seiteNr, s] of unzugeordnet) { const [x0, y0] = rahmenS(s); warn(null, `Strich ohne Zeile auf Seite ${seiteNr} bei x=${Math.round(x0)}, y=${Math.round(y0)}`); }
-  return { art: bogen.art, proben, zeilen, warnungen, unzugeordnet: unzugeordnet.length, angepasst, grosseSchrift: gross };
+  return { art: bogen.art, proben, zeilen, warnungen, unzugeordnet: unzugeordnet.length, angepasst, grosseSchrift: gross, wenig };
 }
 
 // ------------------------------------------------------------------ Schrift bauen (wie schrift.py)
@@ -915,9 +996,10 @@ export function schriftBauen(ergebnisse, grund) {
 export async function schriftLernen(dateien, grund, ausschluss = {}) {
   const ergebnisse = {}, boegen = {};
   for (const bytes of dateien) {
-    const b = await bogenErkennen(bytes);
-    boegen[b.art] = b;
-    ergebnisse[b.art] = probenLesen(b, grund, ausschluss[b.art] ?? new Set());
+    for (const b of await boegenErkennen(bytes)) {
+      boegen[b.art] = b;
+      ergebnisse[b.art] = probenLesen(b, grund, ausschluss[b.art] ?? new Set());
+    }
   }
   return { boegen, ergebnisse, ...schriftBauen(ergebnisse, grund) };
 }

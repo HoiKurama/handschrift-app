@@ -337,7 +337,8 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
       <p class="meldung" id="holmeldung" role="status"></p>
       <ol class="anleitung">
         <li>Bogen antippen und speichern. In der Dateien-App die PDF antippen, dann „Teilen“ und „GoodNotes“ wählen.</li>
-        <li>Mit dem Stift, den du sonst nimmst, hinter jede blaue Beschriftung schreiben, was oben auf der Seite steht.
+        <li>Mit dem Kugelschreiber von GoodNotes hinter jede blaue Beschriftung schreiben, was oben auf der Seite steht:
+          einzelne Zeichen 5-mal, Paare und Wörter 3-mal nebeneinander.
           Schreib wie immer, nicht schöner als sonst.</li>
         <li>Fertig? In GoodNotes auf „Teilen“, dann „Exportieren“, Format „GoodNotes“, „In Dateien sichern“.
           Nicht als PDF: Nur im GoodNotes-Format stecken deine Striche.</li>
@@ -346,7 +347,7 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
     <div class="schritt">
       <h2><span class="nr">2</span>Ausgefüllte Bögen hochladen</h2>
       <div>
-        <label for="bogendatei">GoodNotes-Dateien oder ZIP, gern alle auf einmal</label>
+        <label for="bogendatei">GoodNotes-Dateien oder ZIP, gern alle auf einmal. Alle Bögen in einem Heft geht auch.</label>
         <input type="file" id="bogendatei" multiple accept=".goodnotes,.zip,application/zip,application/octet-stream">
       </div>
       <ul class="bogenstand" id="bogenstand"></ul>
@@ -3962,9 +3963,16 @@ $("bogendatei").addEventListener("change", async ev => {
       if (/\.zip$/i.test(f.name)) teile = (await L.zipLesen(bytes)).filter(e => /\.goodnotes$/i.test(e.name) && !e.name.includes("__MACOSX"));
       if (!teile.length) teile = [{ name: f.name, daten: bytes }];
       for (const t of teile) {
-        const b = await L.bogenErkennen(t.daten);
-        EIN.boegen[b.art] = b; EIN.aus[b.art] = new Set();
-        EIN.ergebnisse[b.art] = L.probenLesen(b, GRUND);
+        for (const b of await L.boegenErkennen(t.daten)) {   // auch mehrere Bögen in einem Heft
+          if (!b.striche) {
+            fehler.push(b.unlesbar ? `${f.name}: Die Striche auf dem Bogen kann die App nicht lesen. Schreib mit dem Kugelschreiber von GoodNotes, nicht mit einem anderen Stift.`
+              : `${f.name}: Auf dem Bogen steht noch nichts.`);
+            continue;
+          }
+          EIN.boegen[b.art] = b; EIN.aus[b.art] = new Set();
+          EIN.ergebnisse[b.art] = L.probenLesen(b, GRUND);
+          if (b.unlesbar) fehler.push(`${f.name}: ${b.unlesbar} ${b.unlesbar === 1 ? "Strich ist" : "Striche sind"} mit einem Stift geschrieben, den die App nicht lesen kann. Nimm den Kugelschreiber von GoodNotes.`);
+        }
       }
     } catch (e) { fehler.push(`${f.name}: ${e?.message || "nicht lesbar"}`); }
   }
