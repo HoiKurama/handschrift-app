@@ -1098,7 +1098,7 @@ const F = { hochG: 0.7, hochHub: 0.25, hochAbst: 0.03, tiefG: 0.5, tiefSenk: 0.0
   grenzG: 0.55, grenzLuft: 0.08, limG: 0.55, limLuft: 0.1, strichLuft: 0.1, klRand: 0.07, klMin: 0.36 };
 const RECHENZEICHEN = "+–=±·<>≤≥≠≈→⇒⇔";
 const FORMEL_TEILE = / +|[()|]|[+–=±·<>≤≥≠≈→⇒⇔]|[^ ()|+–=±·<>≤≥≠≈→⇒⇔]+/gu;
-const FORMEL_LUFT = 0.08, NORMAL_UNTEN = 0.3, UNTERSTRICH = 0.25;   // Unterstreichung: Abstand unter dem Wort in x-Höhen
+const FORMEL_LUFT = 0.08, NORMAL_UNTEN = 0.3;
 
 function markenAbziehen(eintraege) {   // ⟪ ⟫ entfernen → [Einträge, Spannen (von, bis), Einträge mit freiem Satzzeichen-Schluss]
   const ohne = t => t.replaceAll(AUF, "").replaceAll(ZU, ""), neu = [], spannen = [], frei = new Set();
@@ -1829,10 +1829,8 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       for (const ws2 of gruppen.values()) {
         const r = ws2.map(w => rahmen(alle(w)));
         const x0 = Math.min(...r.map(q => q[0])), x1 = Math.max(...r.map(q => q[2]));
-        // direkt unter dem Wort: knapp unter dem tiefsten Punkt der Zeile (Unterlängen eingeschlossen), Abstand in
-        // x-Höhen der eigenen Schrift, damit es bei kleiner und großer Schrift gleich aussieht
-        const xh = W.x_hoehe * W.massstab * K, y = Math.max(ws2[0].gl, ...r.map(q => q[3])) + UNTERSTRICH * xh;
-        const st = linie(x0 - 0.05 * K, x1 + 0.1 * K, y, true);
+        // immer auf der Schreiblinie, auch quer durch Unterlängen (wie setzen.py)
+        const st = linie(x0 - 0.05 * K, x1 + 0.1 * K, ws2[0].gl);
         for (const q of st) linien.push([ws2[0].seite, q]);
         if (st.length) hoehe.dieseUnten = Math.max(hoehe.dieseUnten, rahmen(st)[3] - ws2[0].gl + 0.05 * K);
       }
