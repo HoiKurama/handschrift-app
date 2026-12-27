@@ -40,6 +40,8 @@ Du brauchst ein iPad mit Stift und GoodNotes.
 - **Deine Schrift bleibt bei dir.** Sie wird nur in deinem Browser gespeichert, nirgends hochgeladen.
   Mit „Sicherung speichern“ (unter „Schrift“) kannst du sie auf ein anderes Gerät mitnehmen. Mach das ab und zu:
   Browser räumen ihren Speicher manchmal auf.
+- **Neu anfangen:** Unter „Schrift“ → „Deine Schriften“ kannst du eine neue Schrift anfangen, zwischen mehreren
+  wechseln und alte löschen. Beim Anfangen einer neuen bleibt die alte in der Liste.
 - Für GoodNotes wird eine ZIP-Datei gespeichert. In der Dateien-App antippen, dann die `.goodnotes`-Datei darin öffnen.
 - Die Knöpfe „Claude“ (Text schreiben lassen, Arbeitsblätter ausfüllen) gibt es nur, wenn die App
   als Claude-Artefakt geöffnet wird. Auf dieser Website fehlen sie. Den Prompt für ChatGPT & Co.

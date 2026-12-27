@@ -115,8 +115,47 @@ export function sicherungLesen(text) {
   const istSchrift = s => s && typeof s === "object" && s.glyphen && s.werte && s.mathe && Object.values(s.glyphen).every(g => Array.isArray(g) && g.length && g.every(v => Array.isArray(v?.s)));
   const schrift = istSchrift(roh?.schrift) ? roh.schrift : istSchrift(roh) ? roh : null, profil = profilPruefen(roh?.art === "handschrift-profil" ? roh : roh?.profil);
   if (!schrift && !(profil && Object.keys(profil.zeichen).length)) throw new Error("In dieser Datei steckt keine Handschrift. An deiner Schrift wurde nichts geändert.");
-  return { schrift, profil };
+  return { schrift, profil, name: kurzName(roh?.name, "") };
 }
+
+/* ---------- Mehrere Schriften. Die benutzte liegt wie immer unter „schrift“ und „profil“; das Regal („regal“) kennt ihren
+   Namen und hält die weggelegten: { aktiv: { id, name, fest }, liste: [{ id, name, fest, schrift, profil }] }.
+   fest = die mitgelieferte Schrift aus daten.json (nur private Fassung): Sie steht nie im Speicher und lässt sich nicht löschen.
+   Alle Funktionen ändern nichts am Übergebenen und liefern { regal, schrift, profil }. */
+export const istLeer = ({ schrift, profil, fest } = {}) => !fest && !schrift && !Object.keys(profil?.zeichen || {}).length && !profil?.entwurf;
+const kurzName = (n, sonst) => (typeof n === "string" ? n.replace(/\s+/g, " ").trim().slice(0, 40) : "") || sonst;
+export function regalPruefen(roh, fest = false) {
+  const ok = Array.isArray(roh?.liste) && Number.isInteger(roh.aktiv?.id), r = { aktiv: { id: ok ? roh.aktiv.id : 1, name: kurzName(roh?.aktiv?.name, "Meine Schrift"), fest: ok ? !!roh.aktiv.fest && fest : fest }, liste: [] };
+  for (const e of ok ? roh.liste : []) {
+    if (!Number.isInteger(e?.id) || e.id === r.aktiv.id || r.liste.some(a => a.id === e.id) || (e.fest && !fest)) continue;
+    const n = { id: e.id, name: kurzName(e.name, `Schrift ${e.id}`), fest: !!e.fest, schrift: e.fest || !e.schrift?.glyphen ? null : e.schrift, profil: profilPruefen(e.profil) };
+    if (!istLeer(n)) r.liste.push(n);
+  }
+  return r;
+}
+/** Die benutzte Schrift ins Regal legen (leere verschwinden) → Liste, nach Alter sortiert */
+const wegliegend = (r, { schrift = null, profil = null }) => {
+  const e = { ...r.aktiv, schrift: r.aktiv.fest ? null : schrift, profil };
+  return (istLeer(e) ? r.liste : [...r.liste, e]).slice().sort((a, b) => a.id - b.id);
+};
+export function schriftNeu(r, jetzt, { name, schrift = null, profil = null } = {}) {
+  const liste = wegliegend(r, jetzt), id = Math.max(r.aktiv.id, ...liste.map(e => e.id)) + 1, namen = new Set(liste.map(e => e.name));
+  let n = kurzName(name, liste.length ? `Schrift ${liste.length + 1}` : "Meine Schrift"); const stamm = name ? n : "Schrift";
+  for (let i = 2; namen.has(n); i++) n = `${stamm} ${i}`;
+  return { regal: { aktiv: { id, name: n, fest: false }, liste }, schrift, profil };
+}
+export function schriftWechseln(r, jetzt, id) {
+  const e = r.liste.find(a => a.id === id); if (!e) return { regal: r, ...jetzt };
+  return { regal: { aktiv: { id: e.id, name: e.name, fest: e.fest }, liste: wegliegend(r, jetzt).filter(a => a.id !== id) }, schrift: e.schrift, profil: e.profil };
+}
+/** Löschen. Ist es die benutzte, kommt die zuletzt angelegte andere dran, sonst eine leere. Die feste bleibt immer. */
+export function schriftEntfernen(r, jetzt, id) {
+  if (id !== r.aktiv.id) return { regal: { ...r, liste: r.liste.filter(e => e.id !== id || e.fest) }, ...jetzt };
+  if (r.aktiv.fest) return { regal: r, ...jetzt };
+  const rest = r.liste.at(-1), ohne = { ...r, aktiv: { ...r.aktiv, fest: false } };
+  return rest ? schriftWechseln(ohne, {}, rest.id) : schriftNeu(ohne, {});
+}
+export const schriftNennen = (r, name) => ({ ...r, aktiv: { ...r.aktiv, name: kurzName(name, r.aktiv.name) } });
 
 /* ---------- Schreibfläche */
 /** Größe eines Kästchens in Bildpunkten. Wie ein in GoodNotes herangezoomtes Heft: Wer groß auf eine leere Fläche malt, schreibt anders. */

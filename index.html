@@ -324,6 +324,14 @@ button.probe[aria-pressed="true"]::after { content: ""; position: absolute; left
 .weg small { font-size: var(--klein); font-weight: 400; line-height: 1.4; }
 .weg:not(.haupt) small { color: var(--leise); }
 .weg .stand { font-variant-numeric: tabular-nums; font-weight: 600; }
+.schriftliste { display: grid; margin: 0; padding: 0; list-style: none; }
+.schriftliste li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--rand); }
+.schriftliste li:first-child { padding-top: 0; }
+.schriftliste .wer { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; }
+.schriftliste .wer b { font-weight: 600; overflow-wrap: anywhere; }
+.schriftliste .wer small { color: var(--leise); font-size: var(--klein); }
+.schriftliste .wer input { max-width: 320px; font-weight: 600; }
+.schriftliste .da { background: linear-gradient(var(--marker), var(--marker)) 0 60% / 100% 70% no-repeat; color: var(--tinte); padding: 0 6px; font-size: var(--klein); font-weight: 600; }
 .zeichengruppe h3 { font-size: var(--klein); font-weight: 600; color: var(--leise); margin: 6px 0; }
 .kacheln { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
 .kachel { padding: 0; min-height: 74px; background: #fff; color: #5a6677; border-color: #d5dbe3; border-radius: 6px; position: relative; overflow: hidden; display: block; }
@@ -497,6 +505,12 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
           <div class="balken" role="img" id="guetebalken"><i></i></div>
           <p class="hilfe" id="gueteinfo"></p>
         </div>
+        <div class="gruppe" id="regalbox">
+          <h2>Deine Schriften</h2>
+          <ul class="schriftliste" id="schriftliste"></ul>
+          <div class="knoepfe"><button type="button" id="schriftanfang">Neue Schrift anfangen</button></div>
+          <p class="meldung" id="regalmeldung" role="status"></p>
+        </div>
         <div class="gruppe" id="grossbox" hidden>
           <h2>Zu groß geschriebene Zeichen</h2>
           <p class="hilfe" id="grosstext"></p>
@@ -517,7 +531,8 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
         <div class="gruppe" id="schriftbox">
           <h2>Sicherung <span class="kurz" id="schriftstand"></span></h2>
           <p class="hilfe">Deine Schrift liegt nur auf diesem Gerät. Eine Sicherungsdatei schützt sie, wenn der Browser seinen
-            Speicher leert, und bringt sie auf ein anderes Gerät.</p>
+            Speicher leert, und bringt sie auf ein anderes Gerät. Gesichert wird die Schrift, die du gerade benutzt. Laden legt eine
+            weitere Schrift an, deine anderen bleiben.</p>
           <div class="knoepfe">
             <button type="button" id="schriftsichern">Sicherung speichern</button>
             <button type="button" id="schriftladen">Sicherung laden</button><input class="nurdatei" type="file" id="schriftdatei" accept=".json,application/json" aria-label="Sicherungsdatei">
@@ -4571,23 +4586,68 @@ function schriftUebernehmen(schrift) {
 }
 async function schriftSichern(meldung) {
   try {
-    const daten = { art: "handschrift-sicherung", version: 2, erstellt: heute(), schrift: EIN.fertig ?? (SCHRIFT.basis ? Object.fromEntries(SCHRIFT_TEILE.filter(k => k in SCHRIFT.basis).map(k => [k, SCHRIFT.basis[k]])) : null), profil: SCHRIFT.profil };
+    const daten = { art: "handschrift-sicherung", version: 2, name: SCHRIFT.regal.aktiv.name, erstellt: heute(), schrift: EIN.fertig ?? (SCHRIFT.basis ? Object.fromEntries(SCHRIFT_TEILE.filter(k => k in SCHRIFT.basis).map(k => [k, SCHRIFT.basis[k]])) : null), profil: SCHRIFT.profil };
     if (!daten.schrift && !Object.keys(SCHRIFT.profil?.zeichen || {}).length) throw new Error("Es gibt noch nichts zu sichern. Schreib zuerst ein paar Zeichen.");
     await dateienTeilen([new File([JSON.stringify(daten)], "Meine Handschrift.json", { type: "application/json" })], meldung);
   } catch (e) { meldung.textContent = fehlerText(e, "Die Sicherung konnte nicht gespeichert werden."); }
 }
 async function sicherungLaden(f, meldung) {
   try {
-    const { schrift, profil } = SCH.sicherungLesen(await f.text());
-    const hier = Object.keys(SCHRIFT.profil?.zeichen || {}).length || (ALLE && SCHRIFT.basis);
-    if (hier && !await frage("Die Sicherung ersetzt die Schrift, die gerade auf diesem Gerät liegt.", "Ersetzen")) return;
-    if (ALLE) { SCHRIFT.basis = schrift; await arbeitSichern("schrift", schrift ? Object.fromEntries(SCHRIFT_TEILE.filter(k => k in schrift).map(k => [k, schrift[k]])) : null); }
-    SCHRIFT.profil = profil;
-    if (!await arbeitSichern("profil", profil)) meldung.textContent = "Geladen, aber nur bis zum Schließen der Seite: Dieser Browser speichert nichts (privates Surfen?).";
-    else meldung.textContent = "Sicherung geladen.";
+    const { schrift, profil, name } = SCH.sicherungLesen(await f.text());
+    const teile = schrift && Object.fromEntries(SCHRIFT_TEILE.filter(k => k in schrift).map(k => [k, schrift[k]]));
+    if (!await regalUebernehmen(SCH.schriftNeu(SCHRIFT.regal, schriftJetzt(), { name, schrift: teile, profil }), meldung)) return;
+    meldung.textContent = "Sicherung geladen.";
     willkommenZu(); schriftGeaendert(); modusSetzen("schrift");
   } catch (e) { meldung.textContent = e?.message || "Die Datei konnte nicht gelesen werden."; }
 }
+/* ---------- Deine Schriften: neue anfangen, wechseln, löschen (Regal in schreiben.js) */
+const schriftJetzt = () => ({ schrift: SCHRIFT.regal.aktiv.fest ? null : EIN.fertig ?? SCHRIFT.basis, profil: SCHRIFT.profil });
+const schriftFunk = (() => { try { return new BroadcastChannel("handschrift-schrift"); } catch { return null; } })();
+if (schriftFunk) schriftFunk.onmessage = () => location.reload();   // zweites Fenster: sonst schriebe es seine alte Schrift über die neue
+/** Alles auf einmal speichern, erst danach benutzen. Klappt das Speichern nicht, bleibt alles, wie es war. */
+async function regalUebernehmen({ regal, schrift, profil }, meldung) {
+  if (!await arbeitSichernAlle({ regal, schrift, profil })) { meldung.textContent = "Dieser Browser konnte das nicht speichern (privates Surfen oder Speicher voll?). An deinen Schriften wurde nichts geändert."; return false; }
+  SCHRIFT.regal = regal; SCHRIFT.profil = profil; SCHRIFT.basis = regal.aktiv.fest ? SCHRIFT.fest : schrift;
+  Object.assign(EIN, { boegen: {}, ergebnisse: {}, aus: {}, fertig: null });   // Probenbögen gehörten zur vorigen Schrift
+  for (const id of ["fertig", "probenschritt", "bauschritt"]) $(id).hidden = true;
+  $("zeichenblech").hidden = true; schriftFunk?.postMessage(1);
+  return true;
+}
+async function regalSchritt(neu, text) {
+  if (!await regalUebernehmen(neu, $("regalmeldung"))) return;
+  schriftGeaendert(); $("regalmeldung").textContent = text; $("schriftmeldung").textContent = "";
+}
+function schriftInfo({ fest, schrift, profil }) {
+  const n = Object.keys(profil?.zeichen || {}).length;
+  return [fest ? "aus deinen GoodNotes-Bögen" : schrift && `aus Probenbögen${schrift.gebaut ? ` vom ${schrift.gebaut}` : ""}`, n && `${n} Zeichen in der App geschrieben`].filter(Boolean).join(", ") || "noch leer";
+}
+function schriftListeZeigen() {
+  const r = SCHRIFT.regal, jetzt = { ...r.aktiv, ...schriftJetzt() }, el = (n, k, t) => { const e = document.createElement(n); if (k) e.className = k; if (t) e.textContent = t; return e; };
+  $("schriftliste").replaceChildren(...[jetzt, ...r.liste].sort((a, b) => a.id - b.id).map(e => {
+    const li = el("li"), wer = el("div", "wer"), da = e.id === r.aktiv.id;
+    if (da) {
+      const i = el("input"); i.type = "text"; i.value = e.name; i.maxLength = 40; i.setAttribute("aria-label", "Name der Schrift");
+      i.addEventListener("change", async () => { SCHRIFT.regal = SCH.schriftNennen(SCHRIFT.regal, i.value); i.value = SCHRIFT.regal.aktiv.name; await arbeitSichern("regal", SCHRIFT.regal); });
+      wer.append(i);
+    } else wer.append(el("b", "", e.name));
+    wer.append(el("small", "", schriftInfo(e))); li.append(wer);
+    if (da) li.append(el("span", "da", "wird benutzt"));
+    else { const b = knopf("Benutzen", () => regalSchritt(SCH.schriftWechseln(SCHRIFT.regal, schriftJetzt(), e.id), `„${e.name}“ wird jetzt benutzt.`)); b.setAttribute("aria-label", `${e.name} benutzen`); li.append(b); }
+    if (!e.fest && !SCH.istLeer(e)) {
+      const b = knopf("Löschen", async () => {
+        const name = da ? SCHRIFT.regal.aktiv.name : e.name;
+        if (await frage(`„${name}“ endgültig löschen? Zurückholen geht nur mit einer Sicherungsdatei.`, "Löschen")) regalSchritt(SCH.schriftEntfernen(SCHRIFT.regal, schriftJetzt(), e.id), `„${name}“ ist gelöscht.`);
+      });
+      b.setAttribute("aria-label", `${e.name} löschen`); li.append(b);
+    }
+    return li;
+  }));
+  $("schriftanfang").hidden = SCH.istLeer(jetzt);
+}
+$("schriftanfang").addEventListener("click", () => {
+  const alt = SCHRIFT.regal.aktiv.name;
+  regalSchritt(SCH.schriftNeu(SCHRIFT.regal, schriftJetzt()), `Neue Schrift angelegt. „${alt}“ bleibt in der Liste. Fang unten mit „Schnellstart“ an.`);
+});
 function frage(text, ja) {
   return new Promise(ok => {
     const d = $("frage"); $("fragetext").textContent = text; $("frageja").textContent = ja;
@@ -4639,6 +4699,7 @@ const glyphStriche = g => g.s.map(([sx, sy, k, d]) => ({ sx, sy, k, d, w: D.stif
 function schriftSeiteZeigen() {
   if (!D) return;
   const p = SCHRIFT.profil, eigener = textFeld.value.trim() && textFeld.value !== BEISPIEL, text = eigener ? textFeld.value : "", { prozent, vorschlaege } = ERS.guete(text, D);
+  schriftListeZeigen();
   // Beispielsatz auf Karo, so groß wie es in die Breite passt
   const c = $("schriftprobe"), breite = c.parentElement.clientWidth || 600, K = D.karo;
   try {
@@ -4684,7 +4745,7 @@ function schriftSeiteZeigen() {
   }));
   const nEigen = Object.keys(p?.zeichen || {}).length;
   $("schriftstand").textContent = [SCHRIFT.basis?.gebaut && `aus Probenbögen vom ${SCHRIFT.basis.gebaut}`, nEigen && `${nEigen} Zeichen in der App geschrieben`].filter(Boolean).join(", ");
-  $("schriftweg").hidden = !nEigen && !p?.aus?.length;
+  $("schriftweg").hidden = !SCHRIFT.basis || (!nEigen && !p?.aus?.length);   // ohne Bögen: oben die ganze Schrift löschen
 }
 const knopf = (text, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", fn); return b; };
 $("grossneu").addEventListener("click", () => schreibenStarten(SCH.grosseZeichen(SCHRIFT.profil)));
@@ -4693,7 +4754,7 @@ $("grossweg").addEventListener("click", async () => {   // nur weglassen, nicht 
   schriftGeaendert(); await profilSichern(); $("schriftmeldung").textContent = "Weggelassen. Unter „Deine Zeichen“ kannst du sie wieder einschalten.";
 });
 $("schriftweg").addEventListener("click", async () => {
-  if (!await frage("Alle Zeichen löschen, die du in der App geschrieben hast? Das geht nur mit einer Sicherung rückgängig." + (SCHRIFT.basis ? " Die Schrift aus den Probenbögen bleibt." : ""), "Löschen")) return;
+  if (!await frage("Alle Zeichen löschen, die du in der App geschrieben hast? Das geht nur mit einer Sicherung rückgängig. Die Schrift aus den Probenbögen bleibt.", "Löschen")) return;
   SCHRIFT.profil = null; await arbeitSichern("profil", null); schriftGeaendert(); $("schriftmeldung").textContent = "Gelöscht.";
 });
 /** Hinweis unter dem Text: wie viel davon ist wirklich eigene Schrift? */
@@ -4856,12 +4917,13 @@ function arbeitDb() {
     } catch (e) { nein(e); }
   }).catch(e => { arbeitVerbindung = null; throw e; });
 }
-async function arbeitSichern(schluessel, wert) {
+const arbeitSichern = (schluessel, wert) => arbeitSichernAlle({ [schluessel]: wert });
+async function arbeitSichernAlle(werte) {   // alles oder nichts
   try {
     const db = await arbeitDb();
     await new Promise((ok, nein) => {
       const tx = db.transaction("arbeit", "readwrite"), st = tx.objectStore("arbeit");
-      if (wert === null) st.delete(schluessel); else st.put(wert, schluessel);
+      for (const [k, w] of Object.entries(werte)) if (w === null || w === undefined) st.delete(k); else st.put(w, k);
       tx.oncomplete = ok; tx.onerror = () => nein(tx.error); tx.onabort = () => nein(tx.error);
     });
     return true;
@@ -4937,25 +4999,26 @@ async function jsonHolen(name) {   // fehlt die Datei, liefern manche Server ein
   try { [ERS, SCH, vorlage] = await Promise.all([import("./ersatz.js"), import("./schreiben.js"), jsonHolen("ersatzschrift.json")]); if (!vorlage) throw 0; }
   catch { $("laden").textContent = "Ein Teil der App fehlt (Ersatzschrift). Lade die Seite neu."; return; }
   GRUND = await jsonHolen("daten.json");
-  if (GRUND) SCHRIFT.basis = GRUND;
+  if (GRUND) SCHRIFT.fest = GRUND;
   else {
     GRUND = await jsonHolen("grund.json");
     if (!GRUND) { $("laden").textContent = "Die Daten konnten nicht geladen werden. Lade die Seite neu."; return; }
     ALLE = true;
-    SCHRIFT.basis = await arbeitLaden("schrift");
   }
+  SCHRIFT.regal = SCH.regalPruefen(await arbeitLaden("regal"), !ALLE);
+  SCHRIFT.basis = SCHRIFT.regal.aktiv.fest ? SCHRIFT.fest : await arbeitLaden("schrift");
   SCHRIFT.vorlage = vorlage;
   SCHRIFT.profil = SCH.profilPruefen(await arbeitLaden("profil"));
   schriftBauenAus();
   $("schriftneu").hidden = !ALLE; $(ALLE ? "alspdf" : "speichern").classList.add("haupt");
-  if (ALLE && !SCHRIFT.basis && !Object.keys(SCHRIFT.profil?.zeichen || {}).length && !merkerLesen("probiert")) { willkommenZeigen(); return; }
+  if (ALLE && !SCHRIFT.basis && !SCHRIFT.regal.liste.length && !Object.keys(SCHRIFT.profil?.zeichen || {}).length && !merkerLesen("probiert")) { willkommenZeigen(); return; }
   appStarten();
 })();
 if (OHNE_CLAUDE && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost"))
   fetch("manifest.webmanifest", { method: "HEAD" }).then(r => { if (r.ok) navigator.serviceWorker.register("sw.js"); }).catch(() => {});   // nur auf der Website, nicht in Claude
 /* Schrift im Einsatz (D) = Vorlagen (GRUND) + fertige Schrift (basis: daten.json oder aus GoodNotes-Bögen) + in der App
    geschriebene Zeichen (profil), Lücken gefüllt von ersatz.js. Basis und Profil werden dabei nie verändert. */
-const SCHRIFT = { basis: null, profil: null, vorlage: null };
+const SCHRIFT = { basis: null, profil: null, vorlage: null, fest: null, regal: null };
 function schriftBauenAus() {
   let basis = SCHRIFT.basis;
   if (basis) { basis = { ...basis, glyphen: { ...basis.glyphen } }; for (const z of "ÄÖÜ") if (basis.glyphen[z]) basis.glyphen[z] = LB.punkteSenken(basis.glyphen[z], 0.09 * GRUND.karo); }
