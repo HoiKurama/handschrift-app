@@ -355,6 +355,7 @@ button.probe[aria-pressed="true"]::after { content: ""; position: absolute; left
 .schreibkopf .zaehler { font-variant-numeric: tabular-nums; color: var(--leise); font-size: var(--klein); white-space: nowrap; }
 .auftrag { display: flex; align-items: center; gap: 16px; min-height: 76px; }
 .auftrag .gross { font-size: 3.4rem; line-height: 1.1; font-weight: 400; min-width: 1.4em; text-align: center; }
+.auftrag .gross.satz { font-size: 1.7rem; font-weight: 500; text-align: left; }
 .auftrag b { display: block; font-size: var(--gross); font-weight: 600; }
 .auftrag span { color: var(--leise); font-size: var(--klein); }
 .auftrag .schalter { margin-left: auto; font-size: var(--klein); }
@@ -523,6 +524,7 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
         <div class="gruppe">
           <h2>Zeichen schreiben</h2>
           <div class="wege" id="wege"></div>
+          <p class="meldung" id="wegemeldung" role="status"></p>
         </div>
         <div class="gruppe" id="kachelbox">
           <h2>Deine Zeichen <span class="kurz">Antippen zum Ansehen, Neuschreiben oder Weglassen. Gestrichelt: noch nicht von dir.</span></h2>
@@ -659,7 +661,7 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
         <fieldset class="einstellung ">
           <legend>Schriftgröße</legend>
           <div class="wahl">
-            <label><input type="radio" name="schriftgroesse" value="1"><span>klein</span></label>
+            <label><input type="radio" name="schriftgroesse" value="1"><span id="groesseeins">klein</span></label>
             <label><input type="radio" name="schriftgroesse" value="2"><span>mittel</span></label>
             <label><input type="radio" name="schriftgroesse" value="3"><span>groß</span></label>
             <label><input type="radio" name="schriftgroesse" value="4"><span>sehr groß</span></label>
@@ -1031,7 +1033,7 @@ function affin(s, [a, b, c, d, e, f]) {
     const x = s.k[i], y = s.k[i + 1];
     k[i] = a * x + b * y + e; k[i + 1] = c * x + d * y + f;
   }
-  return { ...s, sx: a * s.sx + b * s.sy + e, sy: c * s.sx + d * s.sy + f, k };   // Druck, Farbe und offene Enden bleiben
+  return { ...s, sx: a * s.sx + b * s.sy + e, sy: c * s.sx + d * s.sy + f, k };   // Dicke und Farbe bleiben
 }
 const verschoben = (striche, dx, dy) => striche.map(s => affin(s, [1, 0, 0, 1, dx, dy]));
 
@@ -1561,7 +1563,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
     const fx = f * stil.breit * (1 + z.gauss(0, 0.02 * u)), fy = f * stil.hoch;
     const cos = Math.cos(winkel), sin = Math.sin(winkel);
     const m = [cos * fx, cos * fy * sch - sin * fy, sin * fx, sin * fy * sch + cos * fy, 0, dy];
-    let striche = g.s.map(([sx, sy, k, d]) => affin(d ? { sx, sy, k, w: D.stift, d } : { sx, sy, k, w: D.stift }, m));
+    let striche = g.s.map(([sx, sy, k]) => affin({ sx, sy, k, w: D.stift }, m));
     // sanft verformen, bei wenigen Varianten mehr, damit Wiederholungen nicht auffallen
     const oft = [...merk.im.values()].reduce((a, b) => a + b, 0) > n ? 1.25 : 1;
     striche = LB.verziehen(striche, z.u32() % 1e6, 0.0085 * K * (0.35 + 0.65 * u) * (n >= 5 ? 1 : n >= 3 ? 1.25 : n === 2 ? 1.6 : 1.9) * oft, 0.42 * K);
@@ -2200,19 +2202,10 @@ function zeichneSeite(canvas, striche, breitePx, alt = [], e = einstJetzt(), dpr
     const [r, gr, b, a] = s.farbe;
     zeichneStriche(g, [s], `rgba(${Math.round(r * 255)}, ${Math.round(gr * 255)}, ${Math.round(b * 255)}, ${a})`);
   }
-  zeichneTinte(g, striche.filter(s => !s.farbe), stiftRgb(e), 1.1 / Math.max(1, m * dpr / 2));
+  zeichneStriche(g, striche.filter(s => !s.farbe), rgbText(stiftRgb(e)));
 }
 const stiftRgb = e => (STIFT_FARBEN[e.farbe] || [0.067, 0.067, 0.067]).slice(0, 3).map(v => Math.round(v * 255));
-/* Stift mit Druck: gefüllte Umrisse statt gleich breiter Linien, die Tinte schwankt ganz leicht */
-function zeichneTinte(g, striche, rgb, fein = 1.1) {
-  striche.forEach((s, i) => {
-    const [hell, breit] = LB.tinte(i), teile = LB.umriss(s, breit, fein);
-    g.fillStyle = `rgb(${rgb.map(v => Math.round(v + (255 - v) * hell)).join(",")})`;
-    g.beginPath();
-    for (const p of teile) { g.moveTo(p[0][0], p[0][1]); for (let j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]); g.closePath(); }
-    g.fill();
-  });
-}
+const rgbText = v => `rgb(${v.join(",")})`;
 function zeichneStriche(g, striche, farbe) {
   g.strokeStyle = farbe; g.fillStyle = farbe; g.lineCap = "round"; g.lineJoin = "round";
   for (const s of striche) {
@@ -4619,7 +4612,7 @@ async function regalSchritt(neu, text) {
 }
 function schriftInfo({ fest, schrift, profil }) {
   const n = Object.keys(profil?.zeichen || {}).length;
-  return [fest ? "aus deinen GoodNotes-Bögen" : schrift && `aus Probenbögen${schrift.gebaut ? ` vom ${schrift.gebaut}` : ""}`, n && `${n} Zeichen in der App geschrieben`].filter(Boolean).join(", ") || "noch leer";
+  return [fest ? "aus deinen GoodNotes-Bögen" : schrift && `aus Probenbögen${schrift.gebaut ? ` vom ${schrift.gebaut}` : ""}`, n && `${n} Zeichen in der App geschrieben`, !schrift && !fest && Object.keys(profil?.saetze || {}).length && "Abstände gemessen"].filter(Boolean).join(", ") || "noch leer";
 }
 function schriftListeZeigen() {
   const r = SCHRIFT.regal, jetzt = { ...r.aktiv, ...schriftJetzt() }, el = (n, k, t) => { const e = document.createElement(n); if (k) e.className = k; if (t) e.textContent = t; return e; };
@@ -4693,9 +4686,9 @@ function kachelMalen(c, striche, breitePx, hoehePx) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.strokeStyle = "#c5d0ea"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(breitePx, y + 0.5); g.stroke();
   g.translate(breitePx / 2 - (x0 + x1) / 2 * f, y); g.scale(f, f);
-  zeichneTinte(g, striche, [27, 35, 48], 0.6);
+  zeichneStriche(g, striche, "#1b2330");
 }
-const glyphStriche = g => g.s.map(([sx, sy, k, d]) => ({ sx, sy, k, d, w: D.stift }));
+const glyphStriche = g => g.s.map(([sx, sy, k]) => ({ sx, sy, k, w: D.stift }));
 function schriftSeiteZeigen() {
   if (!D) return;
   const p = SCHRIFT.profil, eigener = textFeld.value.trim() && textFeld.value !== BEISPIEL, text = eigener ? textFeld.value : "", { prozent, vorschlaege } = ERS.guete(text, D);
@@ -4708,7 +4701,7 @@ function schriftSeiteZeigen() {
     g.strokeStyle = PAPIERFARBE.karo; g.lineWidth = 1; g.beginPath(); const ox = 0.8 * K - x0, oy = 0.55 * K - y0;
     for (let v = ((D.karo_versatz + ox) % K) * f; v < breite; v += K * f) { g.moveTo(v, 0); g.lineTo(v, h); }
     for (let v = ((D.karo_versatz + oy) % K) * f; v < h; v += K * f) { g.moveTo(0, v); g.lineTo(breite, v); }
-    g.stroke(); g.scale(f, f); g.translate(ox, oy); zeichneTinte(g, s, stiftRgb(einst), 0.5);
+    g.stroke(); g.scale(f, f); g.translate(ox, oy); zeichneStriche(g, s, rgbText(stiftRgb(einst)));
   } catch { /* nur Schmuck */ }
   $("guetetext").textContent = prozent >= 95 ? (eigener ? "Dein Text besteht ganz aus deinen Zeichen" : "Deine Schrift ist vollständig") : prozent === 0 ? "Noch keine eigene Schrift" : `${prozent} % echt ${eigener ? "in deinem Text" : "bei einem normalen Text"}`;
   $("guetebalken").firstElementChild.style.width = `${prozent}%`; $("guetebalken").setAttribute("aria-label", `${prozent} Prozent`);
@@ -4722,12 +4715,12 @@ function schriftSeiteZeigen() {
   $("grossbox").hidden = !gross.length;
   $("grosstext").textContent = `${gross.join(" ")}: Auf der früheren, großen Schreibfläche geschrieben. So groß schreibt man anders als im Heft. Die Schreibfläche hat jetzt Karopapier in Heftgröße.`;
   // Wege
-  const texte = { schnell: ["Schnellstart", "Jeden Kleinbuchstaben einmal, 2 bis 3 Minuten."], voll: ["Alle Zeichen", "Dazu Großbuchstaben, Ziffern und Satzzeichen, alles dreimal. Etwa 20 Minuten, Pause jederzeit."], paare: ["Buchstabenpaare", "Freiwillig: ch, sch, en, st und andere am Stück. Dann verbindet die App wie du."] };
-  const naechster = ["schnell", "voll", "paare"].find(m => SCH.aufgaben(m, p, SCHRIFT.basis).length);
+  const texte = { schnell: ["Schnellstart", "Jeden Kleinbuchstaben einmal, 2 bis 3 Minuten."], ...(SCHRIFT.basis ? {} : { saetze: ["Drei kurze Sätze", "Eine Minute, im normalen Tempo. Daraus misst die App deine Abstände und deine Größe."] }), voll: ["Alle Zeichen", "Dazu Großbuchstaben, Ziffern und Satzzeichen, alles dreimal. Etwa 20 Minuten, Pause jederzeit."], paare: ["Buchstabenpaare", "Freiwillig: ch, sch, en, st und andere am Stück. Dann verbindet die App wie du."] };
+  const naechster = Object.keys(texte).find(m => SCH.aufgaben(m, p, SCHRIFT.basis).length);
   $("wege").replaceChildren(...Object.entries(texte).map(([m, [name, info]]) => {
     const { fertig, ganz } = SCH.fortschritt(m, p, SCHRIFT.basis), b = knopf("", () => schreibenStarten(m)), el = (n, tx, k) => { const e = document.createElement(n); e.textContent = tx; if (k) e.className = k; return e; };
     b.className = "weg" + (m === naechster ? " haupt" : "");
-    b.append(el("b", name), el("small", info), el("small", fertig === ganz ? "Fertig. Antippen für weitere Proben." : fertig ? `${fertig} von ${ganz}, hier weitermachen` : `${ganz} Proben`, "stand"));
+    b.append(el("b", name), el("small", info), el("small", fertig === ganz ? m === "saetze" ? "Fertig. Antippen zum Neuschreiben." : "Fertig. Antippen für weitere Proben." : fertig ? `${fertig} von ${ganz}, hier weitermachen` : `${ganz} Proben`, "stand"));
     return b;
   }));
   $("kachelgruppen").replaceChildren(...SCH.GRUPPEN.map(([name, zs]) => {
@@ -4779,7 +4772,7 @@ function zeichenBlech(z) {
   const fertig = async () => { schriftGeaendert(); zeichenBlech(z); await profilSichern(); };
   $("probenreihe").replaceChildren(
     ...basis.map((g, i) => { const id = `${z} ${i}`, aus = p.aus.includes(id); return kachel(glyphStriche(g), aus, () => { p.aus = aus ? p.aus.filter(a => a !== id) : [...p.aus, id]; fertig(); }, `Probe ${i + 1}`); }),
-    ...eigene.map((v, i) => kachel(v.s.map(s => ERS.strichAusPunkten(s, { druck: 0.35 })).filter(Boolean).map(([sx, sy, k, d]) => ({ sx: sx * xh, sy: sy * xh, k: k.map(q => q * xh), d, w: D.stift })), v.aus, () => { if (v.aus) delete v.aus; else v.aus = true; fertig(); }, `Probe ${basis.length + i + 1}`)));
+    ...eigene.map((v, i) => kachel(v.s.map(ERS.strichAusPunkten).filter(Boolean).map(([sx, sy, k]) => ({ sx: sx * xh, sy: sy * xh, k: k.map(q => q * xh), w: D.stift })), v.aus, () => { if (v.aus) delete v.aus; else v.aus = true; fertig(); }, `Probe ${basis.length + i + 1}`)));
   $("zeichenneu").hidden = !(basis.length + eigene.length);
   $("zeichendazu").textContent = basis.length + eigene.length ? "Noch eine Probe schreiben" : "Schreiben";
   $("zeichenblech").hidden = false;
@@ -4816,7 +4809,7 @@ function schreibenStarten(was, ersetzen = false) {
 const autoStopp = () => { clearTimeout(SB.uhr); $("schreibweiter").classList.remove("laeuft"); };
 function autoWeiter() {
   autoStopp();
-  if (!$("schreibauto").checked || !SB.flaeche.striche.length) return;
+  if (!$("schreibauto").checked || !SB.flaeche.striche.length || SCH.istSatz(SB.liste[SB.i].z)) return;   // im Satz denkt man zwischen den Wörtern nach
   const ms = SCH.pauseFuer(SB.liste[SB.i].z, SB.flaeche.striche.length), w = $("schreibweiter");
   w.style.setProperty("--pause", `${ms}ms`); void w.offsetWidth; w.classList.add("laeuft");
   SB.uhr = setTimeout(() => zeichenFertig(true), ms);
@@ -4830,9 +4823,9 @@ function schreibKnoepfe() {
 function aufgabeZeigen(i) {
   autoStopp(); SB.i = i;
   const a = SB.liste[i], fertig = SB.liste.filter(q => q.v).length;
-  $("schreibzeichen").textContent = a.z;
+  $("schreibzeichen").textContent = a.z; $("schreibzeichen").classList.toggle("satz", SCH.istSatz(a.z)); $("schreibauto").closest("label").hidden = SCH.istSatz(a.z);
   $("schreibname").textContent = SCH.zeichenName(a.z).replace(/^./, c => c.toUpperCase());
-  $("schreibhinweis").textContent = i === 0 && !fertig ? "Schreib auf die blaue Linie, so klein und so schnell wie in deinem Heft." : "";
+  $("schreibhinweis").textContent = i === 0 && !fertig ? SCH.istSatz(a.z) ? "Fang links an, auf der blauen Linie. Schreib wie immer, nicht schöner." : "Schreib auf die blaue Linie, so klein und so schnell wie in deinem Heft." : "";
   $("schreibzaehler").textContent = `${Math.min(fertig + 1, SB.liste.length)} von ${SB.liste.length}`;
   $("schreibbalken").style.width = `${100 * fertig / SB.liste.length}%`;
   SB.flaeche.leeren();
@@ -4843,17 +4836,17 @@ function reiheZeigen() {   // Fortschritt zum Anfassen: die Reihe füllt sich mi
   const r = $("schreibreihe");
   if (r.childElementCount !== SB.liste.length || r.liste !== SB.liste) {
     r.liste = SB.liste;
-    r.replaceChildren(...SB.liste.map((a, j) => { const b = knopf(a.z, () => { if (SB.flaeche.striche.length && !SB.liste[SB.i].v) zeichenAblegen(); aufgabeZeigen(j); }); b.setAttribute("aria-label", `${a.z}, Probe ${j + 1}`); return b; }));
+    r.replaceChildren(...SB.liste.map((a, j) => { const b = knopf("", () => { if (SB.flaeche.striche.length && !SB.liste[SB.i].v) zeichenAblegen(); aufgabeZeigen(j); }); b.setAttribute("aria-label", `${a.z}, Probe ${j + 1}`); return b; }));
   }
   [...r.children].forEach((b, j) => {
     const a = SB.liste[j];
     b.setAttribute("aria-current", String(j === SB.i));
-    if (b.v === a.v) return;
-    b.v = a.v;
-    if (!a.v) { b.textContent = a.z; return; }
+    if (b.v === a.v && b.firstChild) return;
+    b.v = a.v; b.textContent = SCH.istSatz(a.z) ? j + 1 : a.z;
+    if (!a.v) return;
     const c = document.createElement("canvas"); c.width = 96; c.height = 112; b.replaceChildren(c);
     const g = c.getContext("2d"), xs = a.v.s.flat().map(p => p[0]), w = Math.max(...xs) - Math.min(...xs), e = Math.min(36, 84 / Math.max(w, 0.1));
-    g.translate(48 - (Math.min(...xs) + w / 2) * e, 74); g.fillStyle = "#1b2330";
+    g.translate(48 - (Math.min(...xs) + w / 2) * e, 74); g.strokeStyle = "#1b2330";
     for (const s of a.v.s) SCH.tintenStrich(g, s.map(p => [p[0] * e, p[1] * e, p[2], p[3]]), e * SB.flaeche.heft.stift / SB.flaeche.heft.x, e);
   });
   const k = r.children[SB.i]; if (k) r.scrollTo({ left: k.offsetLeft - r.clientWidth / 2 + 24, behavior: "smooth" });
@@ -4862,8 +4855,10 @@ function reiheZeigen() {   // Fortschritt zum Anfassen: die Reihe füllt sich mi
 function zeichenAblegen() {
   const a = SB.liste[SB.i], probe = SB.flaeche.probe(); if (!probe) return false;
   const fehler = SCH.pruefeProbe(a.z, probe);
+  if (fehler && SCH.istSatz(a.z)) { $("schreibhinweis").textContent = fehler; return false; }   // stehen lassen: meist fehlt nur ein Wort
   if (fehler) { SB.flaeche.leeren(); entwurfMerken(); schreibKnoepfe(); $("schreibhinweis").textContent = fehler; return false; }
-  const p = SCHRIFT.profil, l = p.zeichen[a.z] ??= [];
+  const p = SCHRIFT.profil, l = SCH.fach(p, a.z)[a.z] ??= [];
+  if (SCH.istSatz(a.z)) l.length = 0;   // der neueste Satz zählt
   if (SB.ersetzen) { for (const v of l) v.aus = true; (SCHRIFT.basis?.glyphen?.[a.z] || []).forEach((_, i) => { const id = `${a.z} ${i}`; if (!p.aus.includes(id)) p.aus.push(id); }); SB.ersetzen = false; }
   const alt = a.v ? l.indexOf(a.v) : -1;
   for (const v of l) if (!v.k) v.aus = true;   // Heftgröße ersetzt groß Geschriebenes
@@ -4885,7 +4880,9 @@ function schreibenZu() {
   if (!etwas && !gestartet) return;   // nichts geschrieben: zurück zur Begrüßung
   willkommenZu(); const neu = !gestartet;
   if (!SB.liste.some(a => a.v) && !neu) return;
-  schriftGeaendert();
+  const saetze = SB.liste.some(a => a.v && SCH.istSatz(a.z));
+  if (saetze && einst.schriftgroesse !== 1) { einst = { ...einst, schriftgroesse: 1 }; einstZeigen(); einstellungenMerken(); vorMerken(); }   // gemessene Größe wirklich benutzen
+  schriftGeaendert(); $("wegemeldung").textContent = saetze ? "Gemessen. Abstände und Größe kommen jetzt aus deinen Sätzen. Größer schreiben geht unter „Aussehen“." : "";
   if (ansicht.modus !== "text" || neu) modusSetzen("schrift");
   if (SB.liste.some(a => a.v)) window.scrollTo({ top: 0 });
 }
@@ -4899,7 +4896,7 @@ $("schreibspaeter").addEventListener("click", () => {
 $("schreibrueck").addEventListener("click", () => {
   autoStopp();
   if (!SB.flaeche.rueckgaengig() && SB.i > 0 && SB.liste[SB.i - 1].v) {   // nichts mehr da: das vorige Zeichen wieder aufnehmen
-    const a = SB.liste[SB.i - 1], v = a.v, l = SCHRIFT.profil.zeichen[a.z]; l.splice(l.indexOf(v), 1); if (!l.length) delete SCHRIFT.profil.zeichen[a.z];
+    const a = SB.liste[SB.i - 1], v = a.v, f = SCH.fach(SCHRIFT.profil, a.z), l = f[a.z]; l.splice(l.indexOf(v), 1); if (!l.length) delete f[a.z];
     a.v = null; aufgabeZeigen(SB.i - 1); SB.flaeche.setzen(v);
   }
   entwurfMerken(); schreibKnoepfe();
@@ -5023,7 +5020,7 @@ function schriftBauenAus() {
   let basis = SCHRIFT.basis;
   if (basis) { basis = { ...basis, glyphen: { ...basis.glyphen } }; for (const z of "ÄÖÜ") if (basis.glyphen[z]) basis.glyphen[z] = LB.punkteSenken(basis.glyphen[z], 0.09 * GRUND.karo); }
   D = { ...GRUND, gebaut: basis?.gebaut, ...ERS.schriftErgaenzen({ basis, profil: SCHRIFT.profil, vorlage: SCHRIFT.vorlage, karo: GRUND.karo }) };
-  _bS = null;
+  _bS = null; $("groesseeins").textContent = Object.keys(SCHRIFT.profil?.saetze || {}).length && !basis ? "wie geschrieben" : "klein";
 }
 let gestartet = false;
 async function appStarten() {

@@ -53,7 +53,7 @@ Du brauchst ein iPad mit Stift und GoodNotes.
 | Datei | Inhalt |
 |---|---|
 | `index.html` | die App |
-| `lebendig.js` | macht den Text natürlich: Varianten, Abstände, Druck |
+| `lebendig.js` | macht den Text natürlich: Varianten, Abstände |
 | `ersatz.js`, `ersatzschrift.json` | ergänzt fehlende Zeichen; Ersatzschrift unter der SIL Open Font License, siehe `ersatzschrift-LIZENZ.txt` |
 | `schreiben.js` | Schreibfläche für den Apple Pencil |
 | `ausgabe.js` | baut das PDF |

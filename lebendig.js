@@ -1,6 +1,6 @@
 /* Natürliches Setzen (seit 2026-12-27): alles, was gesetzten Text von einer Computerschrift unterscheidet.
    Reine Rechenfunktionen ohne Oberfläche, von index.html beim Start geladen und in Node testbar (tests/js/lebendig.mjs).
-   Strich = {sx, sy, k:[kx,ky,x,y,…], w, d?}; d = Druck je Knoten (Anfang und jedes Kurvenende), 1 = normal.
+   Strich = {sx, sy, k:[kx,ky,x,y,…], w}. Jeder Strich ist überall gleich dick (w), wie der Kugelschreiber in GoodNotes.
    K = Kästchenbreite. Zufall kommt immer von außen, damit eine Variante („Seed“) gleich bleibt. */
 
 /** Stetiges Rauschen in einer Dimension: gleiche Saat → gleiche Kurve, Werte in [-1, 1], ändert sich langsam über x. */
@@ -84,79 +84,6 @@ export function optischerAbstand(a, b, ziel, xh, K) {
   return Math.max(t, Number.isFinite(eng) ? 0.035 * K - eng : kasten - 0.1 * K);
 }
 
-/* ---------- Strichbreite und Umriss */
-/** Breite je Knoten als Faktor: aus dem Stiftdruck (s.d), sonst aus der Form geschätzt (enge Kurven langsam = kräftiger,
-    lange gerade Züge schnell = dünner, abwärts etwas kräftiger). Anfang und Ende laufen aus. */
-export function breiten(s) {
-  const n = s.k.length / 4, x = [s.sx], y = [s.sy];
-  for (let i = 0; i < s.k.length; i += 4) { x.push(s.k[i + 2]); y.push(s.k[i + 3]); }
-  const l = [0]; for (let i = 1; i <= n; i++) l.push(l[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]));
-  const ganz = l[n] || 0, w = s.w || 1.56;
-  if (ganz < 1.6 * w) return new Array(n + 1).fill(1.12);   // Punkt
-  let b;
-  if (s.d && s.d.length === n + 1) b = s.d.slice();
-  else {
-    const f = 2.2 * w; b = [];
-    let i0 = 0, i1 = 0;
-    for (let i = 0; i <= n; i++) {
-      while (l[i] - l[i0] > f) i0++;
-      while (i1 < n && l[i1] - l[i] < f) i1++;
-      const ax = x[i] - x[i0], ay = y[i] - y[i0], bx = x[i1] - x[i], by = y[i1] - y[i], la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
-      const dreh = la && lb ? (1 - (ax * bx + ay * by) / (la * lb)) / 2 : 0;
-      const ab = (y[i1] - y[i0]) / (Math.hypot(x[i1] - x[i0], y[i1] - y[i0]) || 1);
-      b.push(0.96 + 0.16 * Math.min(1, dreh * 1.6) + 0.09 * ab);
-    }
-  }
-  for (let runde = 0; runde < 2; runde++) b = b.map((v, i) => (b[Math.max(0, i - 1)] + 2 * v + b[Math.min(n, i + 1)]) / 4);
-  const an = Math.min(1.2 * w, 0.2 * ganz), aus = Math.min(1.9 * w, 0.24 * ganz);
-  return b.map((v, i) => {
-    const a = s.offenA ? 1 : 0.74 + 0.26 * Math.min(1, l[i] / an), e = s.offenE ? 1 : 0.56 + 0.44 * Math.sqrt(Math.min(1, (ganz - l[i]) / aus));
-    return v * a * e;
-  });
-}
-/** Umriss eines Strichs als Liste geschlossener Vielecke [[x, y], …] (Füllregel „nonzero“), runde Enden. fein = Punktabstand.
-    An Umkehrpunkten wird geteilt: Beide Teile enden dort rund, sonst sähe die Spitze abgeschnitten aus. */
-export function umriss(s, faktor = 1, fein = 1.1) {
-  const w = (s.w || 1.56) * faktor;
-  const kreis = (x, y, r, a0 = 0, a1 = 2 * Math.PI, n = 12) => Array.from({ length: n }, (_, i) => { const a = a0 + (a1 - a0) * (n > 5 && a1 - a0 > 6 ? i / n : i / (n - 1)); return [x + r * Math.cos(a), y + r * Math.sin(a)]; });
-  const b = breiten(s), p = [[s.sx, s.sy, b[0]]];
-  let ax = s.sx, ay = s.sy;
-  for (let i = 0, q = 0; i < s.k.length; i += 4, q++) {
-    const kx = s.k[i], ky = s.k[i + 1], x = s.k[i + 2], y = s.k[i + 3];
-    const n = Math.max(1, Math.ceil((Math.hypot(kx - ax, ky - ay) + Math.hypot(x - kx, y - ky)) / fein));
-    for (let j = 1; j <= n; j++) {
-      const t = j / n, u = 1 - t, px = u * u * ax + 2 * u * t * kx + t * t * x, py = u * u * ay + 2 * u * t * ky + t * t * y;
-      const l = p[p.length - 1], ende = j === n && i + 4 >= s.k.length;
-      if (Math.hypot(px - l[0], py - l[1]) < 0.35 * fein) { if (ende && p.length > 1) p[p.length - 1] = [px, py, b[q + 1]]; continue; }
-      p.push([px, py, b[q] * u + b[q + 1] * t]);
-    }
-    ax = x; ay = y;
-  }
-  if (p.length < 2) return [kreis(s.sx, s.sy, 0.56 * w)];
-  const teile = [];
-  let von = 0;
-  for (let i = 1; i < p.length - 1; i++) {
-    const a = [p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]], c = [p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]];
-    if (a[0] * c[0] + a[1] * c[1] < 0.35 * Math.hypot(...a) * Math.hypot(...c)) { teile.push(p.slice(von, i + 1)); von = i; }
-  }
-  teile.push(p.slice(von));
-  return teile.map(q => vieleck(q, w, kreis));
-}
-function vieleck(p, w, kreis) {
-  const li = [], re = [], n = p.length;
-  for (let i = 0; i < n; i++) {
-    const v = p[Math.max(0, i - 1)], h = p[Math.min(n - 1, i + 1)], l = Math.hypot(h[0] - v[0], h[1] - v[1]) || 1;
-    const nx = -(h[1] - v[1]) / l * w * p[i][2] / 2, ny = (h[0] - v[0]) / l * w * p[i][2] / 2;
-    li.push([p[i][0] + nx, p[i][1] + ny]); re.push([p[i][0] - nx, p[i][1] - ny]);
-  }
-  const wA = Math.atan2(p[0][1] - p[1][1], p[0][0] - p[1][0]), wE = Math.atan2(p[n - 1][1] - p[n - 2][1], p[n - 1][0] - p[n - 2][0]);
-  const kappe = (q, a) => kreis(q[0], q[1], w * q[2] / 2, a + Math.PI / 2, a - Math.PI / 2, 9).slice(1, 8);
-  return [...li, ...kappe(p[n - 1], wE), ...re.reverse(), ...kappe(p[0], wA)];
-}
-/** Tinte: Helligkeit und Breite schwanken ganz leicht und langsam von Strich zu Strich → [Aufhellung 0…1, Breitenfaktor]. */
-const tinteA = rauschen1(4711), tinteB = rauschen1(815);
-export const tinte = i => [0.05 * (1 + tinteA(i * 0.13)), 1 + 0.045 * tinteB(i * 0.09)];
-
 /* ---------- Verbindungen zwischen Buchstaben */
 /** Wie oft verbindet diese Schrift zwei Buchstaben? Aus Paaren und Wörtern: weniger Striche als einzeln geschrieben =
     verbunden. → {alle: Anteil über alles, je: {Buchstabe: Anteil nach diesem Buchstaben}} */
@@ -176,8 +103,7 @@ export function verbindungsAnteil(glyphen) {
   return { alle: von ? ja / von : null, je: Object.fromEntries(Object.entries(je).map(([b, [v, n]]) => [b, v / n])) };
 }
 const laenge = s => { let l = 0, x = s.sx, y = s.sy; for (let i = 0; i < s.k.length; i += 4) { l += Math.hypot(s.k[i + 2] - x, s.k[i + 3] - y); x = s.k[i + 2]; y = s.k[i + 3]; } return l; };
-/** Verbindungsstrich vom Ausgang des linken zum Anfang des rechten Buchstabens, wenn beide dafür passen, sonst null.
-    Markiert die verbundenen Enden (offenE/offenA), damit sie nicht auslaufen. */
+/** Verbindungsstrich vom Ausgang des linken zum Anfang des rechten Buchstabens, wenn beide dafür passen, sonst null. */
 export function verbinden(links, rechts, K) {
   const gross = st => st.filter(s => s.k.length >= 4 && laenge(s) > 0.09 * K);
   const L = gross(links), R = gross(rechts);
@@ -196,8 +122,7 @@ export function verbinden(links, rechts, K) {
   if (de[0] < 0.35 || ds[0] < -0.45 || E[1] > 0.06 * K || E[1] < -0.32 * K) return null;
   const h = 0.4 * weit, c1 = [E[0] + de[0] * h, E[1] + de[1] * h], c2 = [S[0] - Math.max(0, ds[0]) * h, S[1] - ds[1] * h * 0.6];
   const m = [(c1[0] + c2[0]) / 2, (c1[1] + c2[1]) / 2];
-  a.offenE = true; b.offenA = true;
-  return { sx: E[0], sy: E[1], k: [...c1, ...m, ...c2, ...S], w: a.w, offenA: true, offenE: true };
+  return { sx: E[0], sy: E[1], k: [...c1, ...m, ...c2, ...S], w: a.w };
 }
 
 /** Punkte über Ä, Ö, Ü auf höchstens `max` über den Buchstaben senken (auf Probenbögen geraten sie oft zu hoch). */

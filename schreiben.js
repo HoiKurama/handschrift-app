@@ -3,17 +3,20 @@
    Profil siehe ersatz.js; zusätzlich: Variante.aus = nicht benutzen, profil.aus = ["8 2"] = Probe 2 der fertigen Schrift
    nicht benutzen, profil.entwurf = {z, s} = angefangenes Zeichen. Variante.k = 1: auf Karo in Heftgröße geschrieben; ohne k: auf der
    großen Fläche mit vier Hilfslinien (nur 2026-12-27), dort wird jede Schrift runder und breiter als im Heft. */
-import { strichAusPunkten } from "./ersatz.js";
-import { umriss } from "./lebendig.js";
+import { strichAusPunkten, satzTeilen } from "./ersatz.js";
 
 const reihe = s => [...s];
 export const KLEIN = reihe("abcdefghijklmnopqrstuvwxyzäöüß"), GROSS = reihe("ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ"), ZIFFERN = reihe("0123456789"),
   SATZZEICHEN = reihe(".,;:!?-–()„“'/+=%&€§"), PAARE = ["ch", "sch", "ck", "en", "er", "ei", "ie", "st", "tt", "ll", "nd", "un", "ge", "be", "te", "de"];
 export const GRUPPEN = [["Kleinbuchstaben", KLEIN], ["Großbuchstaben", GROSS], ["Ziffern", ZIFFERN], ["Satzzeichen", SATZZEICHEN], ["Buchstabenpaare", PAARE]];
-export const MODI = { schnell: { zeichen: KLEIN, ziel: 1 }, voll: { zeichen: [...KLEIN, ...GROSS, ...ZIFFERN, ...SATZZEICHEN], ziel: 3 }, paare: { zeichen: PAARE, ziel: 2 } };
+/* Kurz genug für eine Zeile auf dem iPad hochkant, nur Kleinbuchstaben nach dem ersten, keine Satzzeichen. Liegen in profil.saetze, nicht in profil.zeichen. */
+export const SAETZE = ["Sie war nun zu warm", "Du musst es mir sagen", "Da waren alle schon"], istSatz = z => SAETZE.includes(z);
+/** Wo im Profil liegen die Proben zu z? */
+export const fach = (profil, z) => istSatz(z) ? profil.saetze ??= {} : profil.zeichen;
+export const MODI = { saetze: { zeichen: SAETZE, ziel: 1 }, schnell: { zeichen: KLEIN, ziel: 1 }, voll: { zeichen: [...KLEIN, ...GROSS, ...ZIFFERN, ...SATZZEICHEN], ziel: 3 }, paare: { zeichen: PAARE, ziel: 2 } };
 
 export const leeresProfil = () => ({ art: "handschrift-profil", version: 2, zeichen: {}, aus: [] });
-const aktive = (profil, z) => (profil?.zeichen?.[z] || []).filter(v => !v.aus).length;
+const aktive = (profil, z) => ((istSatz(z) ? profil?.saetze : profil?.zeichen)?.[z] || []).filter(v => !v.aus).length;
 /** Wie viele brauchbare Proben gibt es? basis = fertige Schrift (daten.json oder aus GoodNotes-Bögen) */
 export function anzahl(z, profil, basis) {
   return aktive(profil, z) + (basis?.glyphen?.[z] || []).filter((_, i) => !profil?.aus?.includes(`${z} ${i}`)).length;
@@ -32,6 +35,7 @@ const NAMEN = { ".": "Punkt", ",": "Komma", ";": "Strichpunkt", ":": "Doppelpunk
   "–": "Gedankenstrich", "(": "Klammer auf", ")": "Klammer zu", "„": "Anführungszeichen unten", "“": "Anführungszeichen oben", "'": "Apostroph",
   "/": "Schrägstrich", "+": "Plus", "=": "Gleichheitszeichen", "%": "Prozent", "&": "Und-Zeichen", "€": "Euro", "§": "Paragraf", "ß": "Eszett" };
 export function zeichenName(z) {
+  if (istSatz(z)) return "Alles in eine Zeile, im normalen Tempo";
   if ([...z].length > 1) return "zusammen, wie im Wort";
   return NAMEN[z] || (/\p{Lu}/u.test(z) ? "großer Buchstabe" : /\p{L}/u.test(z) ? "kleiner Buchstabe" : /\p{N}/u.test(z) ? "Ziffer" : "Zeichen");
 }
@@ -89,6 +93,7 @@ export function probeAus(striche, mass) {
 export function pruefeProbe(z, probe) {
   const p = probe.s.flat();
   if (!p.length) return "Hier steht noch nichts.";
+  if (istSatz(z)) return satzTeilen(z, probe.s.map(strichAusPunkten).filter(Boolean)) ? null : "Die Wörter ließen sich nicht trennen. Schreib den ganzen Satz in eine Zeile, mit klaren Lücken zwischen den Wörtern.";
   const b = Math.max(...p.map(q => q[0])) - Math.min(...p.map(q => q[0])), h = Math.max(...p.map(q => q[1])) - Math.min(...p.map(q => q[1]));
   if (/[\p{L}\p{N}]/u.test(z) && Math.max(b, h) < 0.3) return "Das war nur ein Punkt. Schreib das Zeichen etwas größer.";
   return null;
@@ -104,6 +109,7 @@ export function profilPruefen(roh) {
     const gut = vs.filter(variante).map(v => ({ s: v.s, ...(v.k ? { k: 1 } : {}), ...(v.aus ? { aus: true } : {}) }));
     if (gut.length) p.zeichen[z] = gut;
   }
+  for (const z of SAETZE) { const v = Array.isArray(roh.saetze?.[z]) && roh.saetze[z].filter(variante).at(-1); if (v) (p.saetze ??= {})[z] = [{ s: v.s, k: 1 }]; }
   if (Array.isArray(roh.aus)) p.aus = roh.aus.filter(a => typeof a === "string").slice(0, 2000);
   if (roh.entwurf && typeof roh.entwurf.z === "string" && variante(roh.entwurf)) p.entwurf = { z: roh.entwurf.z, s: roh.entwurf.s };
   return p;
@@ -122,7 +128,7 @@ export function sicherungLesen(text) {
    Namen und hält die weggelegten: { aktiv: { id, name, fest }, liste: [{ id, name, fest, schrift, profil }] }.
    fest = die mitgelieferte Schrift aus daten.json (nur private Fassung): Sie steht nie im Speicher und lässt sich nicht löschen.
    Alle Funktionen ändern nichts am Übergebenen und liefern { regal, schrift, profil }. */
-export const istLeer = ({ schrift, profil, fest } = {}) => !fest && !schrift && !Object.keys(profil?.zeichen || {}).length && !profil?.entwurf;
+export const istLeer = ({ schrift, profil, fest } = {}) => !fest && !schrift && !Object.keys(profil?.zeichen || {}).length && !Object.keys(profil?.saetze || {}).length && !profil?.entwurf;
 const kurzName = (n, sonst) => (typeof n === "string" ? n.replace(/\s+/g, " ").trim().slice(0, 40) : "") || sonst;
 export function regalPruefen(roh, fest = false) {
   const ok = Array.isArray(roh?.liste) && Number.isInteger(roh.aktiv?.id), r = { aktiv: { id: ok ? roh.aktiv.id : 1, name: kurzName(roh?.aktiv?.name, "Meine Schrift"), fest: ok ? !!roh.aktiv.fest && fest : fest }, liste: [] };
@@ -232,9 +238,9 @@ export class Schreibflaeche {
   }
   get stiftbreite() { return this.heft.stift * KAESTCHEN; }   // so dick wie im Heft: Danach richtet sich, wie eng man Bögen schreibt
   stueck(s, von) {   // beim Schreiben: nur das Neue zeichnen, damit die Tinte am Stift klebt
-    const g = this.g; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.strokeStyle = this.farbe; g.lineCap = g.lineJoin = "round";
+    const g = this.g; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.strokeStyle = this.farbe; g.lineCap = g.lineJoin = "round"; g.lineWidth = this.stiftbreite;
     for (let i = Math.max(1, von); i < s.length; i++) {
-      const a = s[i - 1], b = s[i]; g.lineWidth = this.stiftbreite * (b[2] ? 0.72 + 0.6 * Math.min(1, b[2]) : 1);
+      const a = s[i - 1], b = s[i];
       g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
     }
   }
@@ -246,7 +252,7 @@ export class Schreibflaeche {
     for (let v = (this.b / 2) % KAESTCHEN; v < this.b; v += KAESTCHEN) linie(Math.round(v) + 0.5, 0, Math.round(v) + 0.5, this.h);
     for (let v = grund % KAESTCHEN; v < this.h; v += KAESTCHEN) linie(0, v + 0.5, this.b, v + 0.5);
     g.strokeStyle = "#2446b8"; g.lineWidth = 1.6; linie(0, grund + 0.5, this.b, grund + 0.5);
-    this.farbe = "#1b2330"; g.fillStyle = this.farbe;
+    this.farbe = g.strokeStyle = "#1b2330";
     for (const s of this.striche) tintenStrich(g, s, this.stiftbreite, xh);
     if (this.lauf) this.stueck(this.lauf, 1);
   }
@@ -259,12 +265,13 @@ export class Schreibflaeche {
   }
   probe() { return this.striche.length ? { ...probeAus(this.striche, this.mass), k: 1 } : null; }
 }
-/** Einen Punktzug weich und mit Druck zeichnen; einheit = Bildpunkte je x-Höhe */
+/** Einen Punktzug weich und überall gleich dick zeichnen (Farbe: g.strokeStyle); einheit = Bildpunkte je x-Höhe */
 export function tintenStrich(g, punkte, breite, einheit) {
-  const s = strichAusPunkten(punkte.map(p => [p[0] / einheit, p[1] / einheit, p[2], p[3]]), { druck: 0.35 });
+  const s = strichAusPunkten(punkte.map(p => [p[0] / einheit, p[1] / einheit]));
   if (!s) return;
-  const st = { sx: s[0] * einheit, sy: s[1] * einheit, k: s[2].map(v => v * einheit), d: s[3], w: breite };
-  g.beginPath();
-  for (const p of umriss(st, 1, 1.5)) { g.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); g.closePath(); }
-  g.fill();
+  const [x, y, k] = [s[0] * einheit, s[1] * einheit, s[2].map(v => v * einheit)];
+  g.lineCap = g.lineJoin = "round"; g.lineWidth = breite; g.beginPath(); g.moveTo(x, y);
+  if (!k.length) g.lineTo(x + 0.01, y);
+  for (let i = 0; i < k.length; i += 4) g.quadraticCurveTo(k[i], k[i + 1], k[i + 2], k[i + 3]);
+  g.stroke();
 }

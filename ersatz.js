@@ -2,7 +2,7 @@
    Reihenfolge je Zeichen: selbst geschrieben → aus eigenen Zeichen abgeleitet (ä = a + eigene Punkte) → Ersatzschrift
    (ersatzschrift.json, frei lizenziert), angepasst an Neigung, Höhen und Breite der eigenen Zeichen.
    Profil = {art:"handschrift-profil", version:2, zeichen:{a:[{s:[[[x,y,druck,zeit],…],…]}]}}; x-Höhe = 1, Grundlinie 0, y nach unten.
-   Glyphe = {t:"A"|"B", b, s:[[sx,sy,[kx,ky,x,y,…],druck?],…]} wie in daten.json. */
+   Glyphe = {t:"A"|"B", b, s:[[sx,sy,[kx,ky,x,y,…]],…]} wie in daten.json. */
 import { verziehen } from "./lebendig.js";
 import { ersatzMatheAus, STANDARDWERTE } from "./lernen.js";
 
@@ -42,9 +42,9 @@ function neigungVon(glyphen) {   // Grad, positiv = nach rechts geneigt; aus den
 }
 const glyphe = (t, st) => { const q = kasten(st); return { t, b: r2(q.b), s: st.map(([x, y, k, ...r]) => [r2(x - q.x0), r2(y), k.map((v, i) => r2(i % 2 ? v : v - q.x0)), ...r]) }; };
 
-/* ---------- Aufgezeichnete Stiftpunkte → weiche Striche mit Druck */
-/** punkte: [[x, y, druck, zeit], …] in x-Höhen; norm = {druck, tempo} (Mittelwerte des Schreibers). → [sx, sy, k, d] */
-export function strichAusPunkten(punkte, norm = {}) {
+/* ---------- Aufgezeichnete Stiftpunkte → weiche Striche. Druck und Tempo werden gespeichert, aber nicht benutzt: Jeder Strich ist überall gleich dick. */
+/** punkte: [[x, y, druck, zeit], …] in x-Höhen → [sx, sy, k] */
+export function strichAusPunkten(punkte) {
   const p = punkte.filter((q, i) => !i || Math.hypot(q[0] - punkte[i - 1][0], q[1] - punkte[i - 1][1]) > 1e-4);
   if (!p.length) return null;
   let ganz = 0; const l = [0];
@@ -55,39 +55,21 @@ export function strichAusPunkten(punkte, norm = {}) {
     const z = ganz * i / n;
     while (j < p.length - 2 && l[j + 1] < z) j++;
     const t = grenze((z - l[j]) / (l[j + 1] - l[j] || 1), 0, 1), a = p[j], b = p[j + 1];
-    const dt = (b[3] ?? 0) - (a[3] ?? 0), tempo = dt > 0 ? (l[j + 1] - l[j]) / dt : null;
-    q.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (a[2] ?? 0) + ((b[2] ?? 0) - (a[2] ?? 0)) * t, tempo]);
+    q.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
   }
   // Ein Mal weich mitteln nimmt das Raster des Digitalisierers weg, Ecken bleiben erkennbar
-  const g = q.map((v, i) => !i || i === n ? v : [0, 1, 2].map(k => (q[i - 1][k] + 4 * v[k] + q[i + 1][k]) / 6).concat(v[3]));
-  const d = g.map(v => {
-    const druck = norm.druck && v[2] > 0 ? (v[2] / norm.druck) ** 0.4 : 1;
-    const tempo = norm.tempo && v[3] ? grenze(v[3] / norm.tempo, 0.3, 3) ** -0.09 : 1;
-    return grenze(druck * tempo, 0.68, 1.36);
-  });
-  const k = [], dk = [r2(d[0])];
+  const g = q.map((v, i) => !i || i === n ? v : [0, 1].map(k => (q[i - 1][k] + 4 * v[k] + q[i + 1][k]) / 6));
+  const k = [];
   for (let i = 1; i < n; i++) {   // Kurven durch die Mitten der Punkte: überall ohne Knick
     const e = i === n - 1 ? g[n] : [(g[i][0] + g[i + 1][0]) / 2, (g[i][1] + g[i + 1][1]) / 2];
-    k.push(g[i][0], g[i][1], e[0], e[1]); dk.push(r2(i === n - 1 ? d[n] : (d[i] + d[i + 1]) / 2));
+    k.push(g[i][0], g[i][1], e[0], e[1]);
   }
-  return [g[0][0], g[0][1], k, dk];
+  return [g[0][0], g[0][1], k];
 }
-function schreiberNorm(zeichen) {
-  const druck = [], tempo = [];
-  for (const vs of Object.values(zeichen)) for (const v of vs) for (const s of v.s) for (let i = 1; i < s.length; i++) {
-    if (s[i][2] > 0) druck.push(s[i][2]);
-    const dt = (s[i][3] ?? 0) - (s[i - 1][3] ?? 0); if (dt > 0) tempo.push(Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]) / dt);
-  }
-  const m = median(druck), streut = druck.some(v => Math.abs(v - m) > 0.02);   // Finger und Maus melden immer denselben Druck
-  return { druck: streut ? m : 0, tempo: median(tempo) || 0 };
-}
-
-/* ---------- Profil → Glyphen in Kästchen-Einheiten */
-/** U = x-Höhe in Zeichen-Einheiten. Größe und Grundlinie werden angeglichen: beim Vorschreiben schwankt beides mehr als im Text. */
 function profilGlyphen(profil, U) {
-  const zeichen = profil?.zeichen || {}, norm = schreiberNorm(zeichen), roh = {};
+  const zeichen = profil?.zeichen || {}, roh = {};
   for (const [z, vs] of Object.entries(zeichen)) {
-    const l = vs.filter(v => !v.aus).map(v => ({ s: v.s.map(s => strichAusPunkten(s, norm)).filter(Boolean), k: !!v.k })).filter(v => v.s.length);
+    const l = vs.filter(v => !v.aus).map(v => ({ s: v.s.map(strichAusPunkten).filter(Boolean), k: !!v.k })).filter(v => v.s.length);
     if (l.length) roh[z] = l;
   }
   const da = s => zeichenVon(s).filter(z => roh[z]), out = {}, xh = U;
@@ -194,10 +176,51 @@ function vielfalt(z, l, U, ziel = 3) {
   for (let i = l.length; i < ziel; i++) {
     const saat = zeichenVon(z)[0].codePointAt(0) * 13 + i * 97, r = n => ((Math.imul(saat + n, 2654435761) >>> 0) / 4294967296 - 0.5);
     const st = l[i % l.length], fx = 1 + 0.12 * r(1), fy = 1 + 0.07 * r(2), s = 0.06 * r(3);
-    const v = verziehen(st.map(([sx, sy, k, d]) => ({ sx, sy, k, d })), saat, 0.05 * U, 1.9 * U).map(s => s.d ? [s.sx, s.sy, s.k, s.d] : [s.sx, s.sy, s.k]);
+    const v = verziehen(st.map(([sx, sy, k]) => ({ sx, sy, k })), saat, 0.05 * U, 1.9 * U).map(s => [s.sx, s.sy, s.k]);
     out.push(karte(v, (x, y) => [x * fx - y * s, y * fy]));
   }
   return out;
+}
+
+/* ---------- Sätze im normalen Tempo: Abstände und Größe im Fließtext (wie Teil C der Probenbögen). Die Neigung nicht:
+   An echten Sätzen kam sie so unzuverlässig heraus, dass sie besser bei den einzelnen Zeichen bleibt. */
+/** Striche eines geschriebenen Satzes den Wörtern zuordnen: die größten Lücken trennen. → [{wort, st, q}, …] oder null, wenn es nicht eindeutig ist */
+export function satzTeilen(text, striche) {
+  const worte = text.split(" "), l = striche.map(s => ({ s, q: kasten([s]) })).sort((a, b) => a.q.x0 - b.q.x0), luecken = [];
+  let bis = l[0]?.q.x1;
+  for (let i = 1; i < l.length; i++) { if (l[i].q.x0 > bis) luecken.push([l[i].q.x0 - bis, i]); bis = Math.max(bis, l[i].q.x1); }
+  luecken.sort((a, b) => b[0] - a[0]);
+  const n = worte.length - 1;
+  if (!l.length || luecken.length < n || (luecken[n] && luecken[n - 1][0] < 1.15 * luecken[n][0])) return null;
+  const grenzen = [0, ...luecken.slice(0, n).map(g => g[1]).sort((a, b) => a - b), l.length];
+  const teile = worte.map((wort, i) => { const st = l.slice(grenzen[i], grenzen[i + 1]).map(e => e.s); return { wort, st, q: kasten(st) }; });
+  // Passen die Breiten zu den Wörtern? Sonst fehlt eines oder eine Lücke liegt mitten im Wort
+  const lang = w => zeichenVon(w).reduce((s, c) => s + ("mwMW".includes(c) ? 1.6 : "ijltrf".includes(c) ? 0.6 : 1), 0), je = teile.map(e => e.q.b / lang(e.wort)), m = median(je);
+  return je.every(v => v > 0.45 * m && v < 2.2 * m) ? teile : null;
+}
+/** saetze: [{text, st: Striche in Glyphen-Einheiten}]; glyphen einzeln geschrieben → gemessene Werte in Kästchen (nur, was messbar war) */
+export function satzWerte(saetze, glyphen, K) {
+  const kaesten = {}, buchstabe = c => kaesten[c] ??= (g => ({ b: median(g.map(q => q.b)), o: median(g.map(q => q.y0)), u: median(g.map(q => q.y1)) }))(glyphen[c].map(v => kasten(v.s)));
+  const luecken = [], groessen = [], breiten = [];
+  for (const { text, st } of saetze) {
+    const teile = satzTeilen(text, st); if (!teile) continue;
+    teile.forEach((e, i) => { if (i) luecken.push((e.q.x0 - teile[i - 1].q.x1) / K); });
+    for (const e of teile) {
+      const cs = zeichenVon(e.wort); if (!cs.every(c => glyphen[c])) continue;
+      const m = cs.map(buchstabe), hoch = Math.max(...m.map(q => q.u)) - Math.min(...m.map(q => q.o));
+      groessen.push(e.q.h / hoch); breiten.push([e.q.b, m.reduce((s, q) => s + q.b, 0), cs.length - 1]);
+    }
+  }
+  const w = {};
+  if (luecken.length) {
+    const m = grenze(median(luecken), 0.2, 2.5), mittel = luecken.reduce((a, b) => a + b, 0) / luecken.length;
+    Object.assign(w, { wortabstand: m, wortabstand_min: 0.65 * m, wortabstand_max: 1.6 * m, wortabstand_streuung: Math.min(0.3 * m, Math.sqrt(luecken.reduce((s, v) => s + (v - mittel) ** 2, 0) / luecken.length)) });
+  }
+  if (groessen.length >= 3) {
+    w.massstab = grenze(median(groessen), 0.45, 2.2);
+    w.buchstabenabstand = grenze(median(breiten.filter(b => b[2]).map(([b, summe, n]) => (b - w.massstab * summe) / n / K)), -0.12 * w.massstab, 0.4 * w.massstab);
+  }
+  return w;
 }
 
 const AKZENTE = { "\u0301": "´", "\u0300": "`", "\u0302": "^", "\u0308": "¨", "\u0327": "¸", "\u0303": "~", "\u030a": "°" };
@@ -260,6 +283,9 @@ export function schriftErgaenzen({ basis = null, profil = null, vorlage, karo })
   const eigene = z => herkunft[z] === "eigen" && glyphen[z][0].t === "A" ? glyphen[z].map(g => g.s) : null;
   const abgeleitet = ableiten(eigene, m);
   for (const [z, l] of Object.entries(abgeleitet)) if (!glyphen[z]) aufnehmen(z, l, "abgeleitet");
+  // Sätze: nur für Schriften, die ganz in der App entstehen; Probenbögen bringen ihre Maße selbst mit
+  const saetze = basis ? [] : Object.entries(profil?.saetze || {}).map(([text, v]) => ({ text, st: v.at(-1).s.map(strichAusPunkten).filter(Boolean).map(([x, y, k]) => [x * U, y * U, k.map(q => q * U)]) }));
+  Object.assign(werte, satzWerte(saetze, glyphen, K));
   // Mischformen: Umlaut aus Ersatz-Buchstaben mit eigenen Punkten gibt es nicht extra, die Ersatzschrift hat sie fertig
   const mathe = ersatzMatheAus(Object.fromEntries(Object.entries(glyphen).filter(([, g]) => g[0].t === "A")), werte);
   for (const z of Object.keys(vorlage.zeichen)) if (!glyphen[z] && z.trim()) aufnehmen(z, [ersatzAnpassen(z, vorlage, m, stil)], "ersatz");

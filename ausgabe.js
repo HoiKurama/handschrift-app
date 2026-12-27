@@ -1,6 +1,5 @@
 /* PDF aus gesetzten Seiten (seit 2026-12-27): Papierlinien, Textmarker und Tinte als Vektoren, dadurch beim Zoomen und
    Drucken scharf. Ohne Bibliothek, in Node testbar (tests/js/ausgabe.mjs). */
-import { umriss, tinte } from "./lebendig.js";
 const enc = new TextEncoder(), z = v => { const s = v.toFixed(2); return s.includes(".") ? s.replace(/\.?0+$/, "") : s; };
 async function packen(b) {
   if (typeof CompressionStream === "undefined") return null;
@@ -20,17 +19,16 @@ export async function pdfBauen(seiten, o) {
     const c = [`${z(f)} 0 0 ${z(-f)} 0 ${z(H)} cm`.replace(z(f), f.toFixed(6)).replace(z(-f), (-f).toFixed(6)), "1 J 1 j 0.92 w"];
     let farbe = "";
     for (const [x0, y0, x1, y1, rgb] of o.linien) { const s = rgb.map(v => z(v / 255)).join(" ") + " RG"; if (s !== farbe) c.push(farbe = s); c.push(`${z(x0)} ${z(y0)} m ${z(x1)} ${z(y1)} l S`); }
-    for (const s of seiten[i].filter(s => s.farbe)) {   // Textmarker: durchsichtig (GS1), unter der Schrift
-      c.push(`q /M${Math.round(s.farbe[3] * 100)} gs ${s.farbe.slice(0, 3).map(z).join(" ")} RG ${z(s.w)} w ${z(s.sx)} ${z(s.sy)} m`);
+    const zug = s => {   // quadratische Kurven als kubische; ein Punkt ist ein Strich ohne Länge mit runden Enden
+      c.push(`${z(s.w)} w ${z(s.sx)} ${z(s.sy)} m`); if (!s.k.length) c.push(`${z(s.sx)} ${z(s.sy)} l`);
       for (let k = 0, ax = s.sx, ay = s.sy; k < s.k.length; k += 4) { const [kx, ky, x, y] = s.k.slice(k, k + 4); c.push([ax + (kx - ax) * 2 / 3, ay + (ky - ay) * 2 / 3, x + (kx - x) * 2 / 3, y + (ky - y) * 2 / 3, x, y].map(z).join(" ") + " c"); ax = x; ay = y; }
-      c.push("S Q");
+      c.push("S");
+    };
+    for (const s of seiten[i].filter(s => s.farbe)) {   // Textmarker: durchsichtig (GS1), unter der Schrift
+      c.push(`q /M${Math.round(s.farbe[3] * 100)} gs ${s.farbe.slice(0, 3).map(z).join(" ")} RG`); zug(s); c.push("Q");
     }
-    seiten[i].filter(s => !s.farbe).forEach((s, j) => {
-      const [hell, breit] = tinte(j);
-      c.push(o.rgb.map(v => (Math.round(v + (255 - v) * hell) / 255).toFixed(3)).join(" ") + " rg");
-      for (const p of umriss(s, breit, 1.0)) c.push(`${z(p[0][0])} ${z(p[0][1])} m`, ...p.slice(1).map(q => `${z(q[0])} ${z(q[1])} l`), "h");
-      c.push("f");
-    });
+    c.push(o.rgb.map(v => (v / 255).toFixed(3)).join(" ") + " RG");
+    seiten[i].filter(s => !s.farbe).forEach(zug);
     const roh = enc.encode(c.join("\n")), klein = await packen(roh), deckkraft = [...new Set(seiten[i].filter(s => s.farbe).map(s => Math.round(s.farbe[3] * 100)))];
     const gs = deckkraft.length ? ` /ExtGState << ${deckkraft.map(d => `/M${d} << /CA ${d / 100} >>`).join(" ")} >>` : "";
     objekt(3 + 2 * i, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${z(B)} ${z(H)}] /Resources <<${gs} >> /Contents ${inhaltNr(i)} 0 R >>`);
