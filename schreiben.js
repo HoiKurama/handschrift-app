@@ -3,7 +3,7 @@
    Profil siehe ersatz.js; zusätzlich: Variante.aus = nicht benutzen, profil.aus = ["8 2"] = Probe 2 der fertigen Schrift
    nicht benutzen, profil.entwurf = {z, s} = angefangenes Zeichen. Variante.k = 1: auf Karo in Heftgröße geschrieben; ohne k: auf der
    großen Fläche mit vier Hilfslinien (nur 2026-12-27), dort wird jede Schrift runder und breiter als im Heft. */
-import { strichAusPunkten, satzTeilen } from "./ersatz.js";
+import { strichAusPunkten, satzTeilen, kurveDurch } from "./ersatz.js";
 
 const reihe = s => [...s];
 export const KLEIN = reihe("abcdefghijklmnopqrstuvwxyzäöüß"), GROSS = reihe("ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ"), ZIFFERN = reihe("0123456789"),
@@ -171,6 +171,7 @@ export const grosseZeichen = profil => Object.entries(profil?.zeichen || {}).fil
 /** Meldet der Browser nur ganze Bildpunkte, wird aus kleiner Schrift eine Treppe: gleichmäßig verteilen und weich mitteln. */
 export function treppeGlaetten(p) {
   if (p.length < 4) return p;
+  p = kurveDurch(p, 0.5);
   const l = [0]; for (let i = 1; i < p.length; i++) l.push(l[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
   const n = Math.round(l.at(-1)); if (n < 5) return p;
   let q = [];

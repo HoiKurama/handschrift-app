@@ -43,9 +43,37 @@ function neigungVon(glyphen) {   // Grad, positiv = nach rechts geneigt; aus den
 const glyphe = (t, st) => { const q = kasten(st); return { t, b: r2(q.b), s: st.map(([x, y, k, ...r]) => [r2(x - q.x0), r2(y), k.map((v, i) => r2(i % 2 ? v : v - q.x0)), ...r]) }; };
 
 /* ---------- Aufgezeichnete Stiftpunkte → weiche Striche. Druck und Tempo werden gespeichert, aber nicht benutzt: Jeder Strich ist überall gleich dick. */
+/** Runde Kurve durch alle Stiftpunkte (Catmull-Rom, zentripetal: ohne Schlaufen und Überschwingen), als dichter Punktzug.
+    Schnell geschrieben liegen nur wenige Punkte auf einer Rundung; gerade verbunden würde aus einem „o“ ein Vieleck.
+    Wo der Stift scharf umkehrt (über 100°), bleibt die Spitze. Weitere Werte je Punkt (Druck, Zeit) laufen gleichmäßig mit. */
+export function kurveDurch(p, schritt) {
+  if (p.length < 3) return p;
+  const ab = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), out = [p[0]];
+  const spitz = p.map((b, i) => { const a = p[i - 1], c = p[i + 1]; return !a || !c || (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < -0.17 * ab(a, b) * ab(b, c); });
+  for (let i = 0; i < p.length - 1; i++) {
+    const b = p[i], c = p[i + 1], l = ab(b, c), n = Math.min(64, Math.ceil(l / schritt));
+    if (n > 1) {
+      const h = Math.sqrt(l);
+      const richtung = (j, k) => {   // Tangente in p[j] mal h, k = Achse
+        const a = p[j - 1], m = p[j], e = p[j + 1], h1 = Math.sqrt(ab(a, m)), h2 = Math.sqrt(ab(m, e));
+        return h1 && h2 ? h * ((m[k] - a[k]) / h1 - (e[k] - a[k]) / (h1 + h2) + (e[k] - m[k]) / h2) : c[k] - b[k];
+      };
+      const m = [0, 1].map(k => {   // an Enden und Spitzen: Bogen läuft einfach aus
+        const v = spitz[i] ? null : richtung(i, k), w = spitz[i + 1] ? null : richtung(i + 1, k), d = c[k] - b[k];
+        return [v ?? (w === null ? d : (3 * d - w) / 2), w ?? (v === null ? d : (3 * d - v) / 2)];
+      });
+      for (let j = 1; j < n; j++) {
+        const t = j / n, t2 = t * t, t3 = t2 * t;
+        out.push(b.map((v, k) => k > 1 ? v + (c[k] - v) * t : (2 * t3 - 3 * t2 + 1) * v + (t3 - 2 * t2 + t) * m[k][0] + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * m[k][1]));
+      }
+    }
+    out.push(c);
+  }
+  return out;
+}
 /** punkte: [[x, y, druck, zeit], …] in x-Höhen → [sx, sy, k] */
 export function strichAusPunkten(punkte) {
-  const p = punkte.filter((q, i) => !i || Math.hypot(q[0] - punkte[i - 1][0], q[1] - punkte[i - 1][1]) > 1e-4);
+  const p = kurveDurch(punkte.filter((q, i) => !i || Math.hypot(q[0] - punkte[i - 1][0], q[1] - punkte[i - 1][1]) > 1e-4), 0.03);
   if (!p.length) return null;
   let ganz = 0; const l = [0];
   for (let i = 1; i < p.length; i++) l.push(ganz += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
