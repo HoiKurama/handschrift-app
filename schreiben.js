@@ -241,8 +241,8 @@ export class Schreibflaeche {
   stueck(s, von) {   // beim Schreiben: nur das Neue zeichnen, damit die Tinte am Stift klebt
     const g = this.g; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.strokeStyle = this.farbe; g.lineCap = g.lineJoin = "round"; g.lineWidth = this.stiftbreite;
     for (let i = Math.max(1, von); i < s.length; i++) {
-      const a = s[i - 1], b = s[i];
-      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+      const a = s[i - 1], b = s[i], v = s[i - 2], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;   // rund von Mitte zu Mitte; der letzte halbe Schritt kommt mit dem nächsten Punkt
+      g.beginPath(); g.moveTo(v ? (v[0] + a[0]) / 2 : a[0], v ? (v[1] + a[1]) / 2 : a[1]); g.quadraticCurveTo(a[0], a[1], x, y); g.stroke();
     }
   }
   zeichnen() {
