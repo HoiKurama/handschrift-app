@@ -549,7 +549,15 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
             <label><input type="radio" name="marker" value="1"><span>an</span></label>
             <label><input type="radio" name="marker" value="0"><span>aus</span></label>
           </div>
-          <p class="hilfe">Aus: nichts wird farbig markiert, Überschriften werden unterstrichen.</p>
+          <p class="hilfe">Aus: Nichts wird farbig markiert, Überschriften werden unterstrichen.</p>
+        </fieldset>
+        <fieldset class="einstellung">
+          <legend>Unterstreichen</legend>
+          <div class="wahl">
+            <label><input type="radio" name="unterstrich" value="1"><span>an</span></label>
+            <label><input type="radio" name="unterstrich" value="0"><span>aus</span></label>
+          </div>
+          <p class="hilfe">Aus: Nichts wird unterstrichen, Überschriften bekommen den Textmarker. Sind beide aus, stehen Überschriften ohne alles da.</p>
         </fieldset>
         <fieldset class="einstellung">
           <legend>Silbentrennung am Zeilenende</legend>
@@ -797,7 +805,7 @@ const ZEILEN_DRIFT = 0.1, ZEILEN_DRIFT_MAX = 0.1;
 // Zeilen untereinander (ZEILENLAGE_… in setzen.py): Anfang, Ende, Höhe, Schräge je Zeile in Kästchen, Stufe 2 doppelt
 const ZEILENLAGE = { anfang: 0.15, ende: 0.5, hoehe: 0.03, schraeg: 0.06, eng: 0.6 }, RAND_STANDARD = 2;   // eng: Faktor bei Zeilenabstand 1
 const ANTEIL_BUCHSTABENABSTAND = 0.3, ANTEIL_WORTABSTAND = 0.5;
-const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, zeilenlage: 1, randLinks: 2, randRechts: 2, papier: 1, ueberschrift: 1, marker: 1, trennung: 1, farbe: 1 };   // zeilenlage 0 bündig, 1 etwas, 2 deutlich versetzt; randLinks/randRechts Kästchen vom Papierrand   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
+const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, zeilenlage: 1, randLinks: 2, randRechts: 2, papier: 1, ueberschrift: 1, marker: 1, unterstrich: 1, trennung: 1, farbe: 1 };   // zeilenlage 0 bündig, 1 etwas, 2 deutlich versetzt; randLinks/randRechts Kästchen vom Papierrand   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); unterstrich 1 an, 0 aus (dann Marker, beide aus: nichts); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
 // Stiftfarben wie goodnotes.STIFT_FARBEN (Feld 4 des Strichs); schwarz = Vorbild unverändert
 const STIFT_FARBEN = { 1: null, 2: [0.0, 0.24, 0.72, 1.0] };
 const TRENN_PLATZ = 1.5;   // Kästchen, die am Zeilenende mindestens frei bleiben müssten (setzen.TRENN_PLATZ)
@@ -1797,7 +1805,8 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       x = r[2] + wortabstand(wtext, typeof n === "string" ? n : "");
     });
     const farbe = D.marker.farben[b.thema % D.marker.farben.length];
-    const strich = einst.ueberschrift === 2 || einst.marker === 0;   // Textmarker aus: Überschriften unterstrichen
+    // Textmarker aus: Überschriften unterstrichen; Unterstreichen aus: mit Marker; beide aus: ohne alles
+    const strich = einst.unterstrich !== 0 && (einst.ueberschrift === 2 || einst.marker === 0);
     if (b.unterstrichen && !strich && gesetzt.length) spannen = [[0, gesetzt.length - 1, true]];
     if (einst.marker === 0) spannen = [];
     for (const [von, bis, gerade] of spannen) {   // Regeln: Wort einzeln, Satz/Überschrift durchgehend
@@ -2844,7 +2853,7 @@ function feldSchreiben(s, f, text, startwert) {
   if (f.art === "linien" && ((f.richtung === "h") === (d % 180 === 0)))
     grund = f.linien.map(a => f.richtung === "h" ? zuInhalt(0, a, d, s.w, s.h)[1] : zuInhalt(a, 0, d, s.w, s.h)[1]).sort((p, q) => p - q);
   const kurz = text.trim().length <= 3 && !text.includes("\n"), pad = 0.15 * K;
-  const einstellung = { ...STANDARD, zeilen: 1, absatz: 1, ueberschrift: einst.ueberschrift, marker: einst.marker };
+  const einstellung = { ...STANDARD, zeilen: 1, absatz: 1, ueberschrift: einst.ueberschrift, marker: einst.marker, unterstrich: einst.unterstrich };
   let gewaehlt = null;
   for (const sk of [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.42, 0.35]) {
     const bw = (u1 - u0) / sk;
