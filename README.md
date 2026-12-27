@@ -1,15 +1,26 @@
 # Handschrift
 
-Eine Web-App, die getippten Text in **deine eigene Handschrift** verwandelt und als GoodNotes-Datei speichert.
-Formeln, Brüche, Wurzeln und kleine Graphen gehen auch.
+Eine Web-App, die getippten Text in **deine eigene Handschrift** verwandelt: als PDF, als Bild oder als
+GoodNotes-Datei mit echten Stiftstrichen. Formeln, Brüche, Wurzeln und kleine Graphen gehen auch.
 
 **Zur App:** https://hoikurama.github.io/handschrift-app/
 
 ## So richtest du deine Schrift ein
 
+Am besten mit iPad und Apple Pencil. In Safari „Teilen“ → „Zum Home-Bildschirm“, dann läuft die App auch ohne Internet.
+
+1. App öffnen und **Schnellstart** antippen: jeden Kleinbuchstaben einmal schreiben, 2 bis 3 Minuten.
+2. Text eintippen, Aussehen wählen, als PDF oder Bild teilen.
+3. Wird es dir nicht echt genug, schreib unter „Schrift“ weitere Zeichen. Die App zeigt, welche am meisten bringen.
+
+Ehrlich gesagt: Weniger Proben heißt weniger echt. Was du nicht geschrieben hast, leitet die App aus deinen Zeichen ab
+oder nimmt es aus einer Ersatzschrift.
+
+### Der andere Weg: Probenbögen in GoodNotes
+
 Du brauchst ein iPad mit Stift und GoodNotes.
 
-1. Öffne die App. Beim ersten Mal erscheint „Deine Handschrift einrichten“.
+1. Auf der Startseite „Probenbögen in GoodNotes ausfüllen“ antippen (später: „Schrift“ → „Probenbögen aus GoodNotes“).
 2. Lade die Probenbögen herunter und öffne sie in GoodNotes. Schreib so groß, wie du immer schreibst: Die App
    erkennt große Schrift selbst und gleicht sie beim Lesen aus.
    - **Buchstaben** (Pflicht)
@@ -27,11 +38,12 @@ Du brauchst ein iPad mit Stift und GoodNotes.
 ## Gut zu wissen
 
 - **Deine Schrift bleibt bei dir.** Sie wird nur in deinem Browser gespeichert, nirgends hochgeladen.
-  Mit „Als Datei sichern“ (unter Einstellungen) kannst du sie auf ein anderes Gerät mitnehmen.
-- Gespeichert wird eine ZIP-Datei. In der Dateien-App antippen, dann die `.goodnotes`-Datei darin öffnen.
+  Mit „Sicherung speichern“ (unter „Schrift“) kannst du sie auf ein anderes Gerät mitnehmen. Mach das ab und zu:
+  Browser räumen ihren Speicher manchmal auf.
+- Für GoodNotes wird eine ZIP-Datei gespeichert. In der Dateien-App antippen, dann die `.goodnotes`-Datei darin öffnen.
 - Die Knöpfe „Claude“ (Text schreiben lassen, Arbeitsblätter ausfüllen) gibt es nur, wenn die App
   als Claude-Artefakt geöffnet wird. Auf dieser Website fehlen sie. Den Prompt für ChatGPT & Co.
-  findest du unter Einstellungen → „Spickzettel und Prompt für andere KIs“.
+  findest du unter „Aussehen“ → „Spickzettel und Prompt für andere KIs“.
 - Schreib Hausaufgaben nicht einfach ab, die App ist zum Abschreiben eigener Notizen gedacht.
 
 ## Was hier im Ordner liegt
@@ -39,6 +51,11 @@ Du brauchst ein iPad mit Stift und GoodNotes.
 | Datei | Inhalt |
 |---|---|
 | `index.html` | die App |
+| `lebendig.js` | macht den Text natürlich: Varianten, Abstände, Druck |
+| `ersatz.js`, `ersatzschrift.json` | ergänzt fehlende Zeichen; Ersatzschrift unter der SIL Open Font License, siehe `ersatzschrift-LIZENZ.txt` |
+| `schreiben.js` | Schreibfläche für den Apple Pencil |
+| `ausgabe.js` | baut das PDF |
+| `sw.js`, `manifest.webmanifest`, `icon-*.png` | Home-Bildschirm und Betrieb ohne Internet |
 | `lernen.js` | liest die ausgefüllten Probenbögen und baut daraus die Schrift |
 | `grund.json` | leere Karo- und Linienhefte als Vorlage, Kürzel, Prompt. Keine Handschrift |
 | `bogen/` | die leeren Probenbögen als PDF, normal und mit 1,5- und 2-fach großen Kästchen |

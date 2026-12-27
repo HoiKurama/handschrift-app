@@ -617,7 +617,7 @@ const VARIANTE_SPIELRAUM = 0.07, GRUPPE_ZUG = 0.5;
 const STRICHE_WIE_MINUS = ["-", "–", "·"], KLEINER_AUF_GROSS = ["?"], TIEFER_AUF_GROSS = ["“", "'"];
 /* Standardwerte, falls bei einer fremden Schrift etwas nicht messbar ist (gerundete Durchschnittswerte, in
    Kästchen bzw. Grad). Sie stammen aus keiner Probe, nur Zahlen. */
-const STANDARDWERTE = { x_hoehe: 0.23, oberlaenge: 0.38, unterlaenge: 0.14, grossbuchstabe: 0.39, ziffer: 0.36,
+export const STANDARDWERTE = { x_hoehe: 0.23, oberlaenge: 0.38, unterlaenge: 0.14, grossbuchstabe: 0.39, ziffer: 0.36,
   streuung_breite: 0.12, streuung_hoehe: 0.08, massstab: 0.75, massstab_streuung: 0.1, massstab_unterlaenge: 0.8,
   buchstabenabstand: 0.05, abstand_vor_satzzeichen: 0.13, buchstabenabstand_streuung: 0.035, wortbreite_fehler: 0.14,
   woerter_gemessen: 0, formelabstand: 0.24, formelabstand_streuung: 0.05, wortabstand: 0.6, wortabstand_min: 0.4,
@@ -1002,4 +1002,17 @@ export async function schriftLernen(dateien, grund, ausschluss = {}) {
     }
   }
   return { boegen, ergebnisse, ...schriftBauen(ergebnisse, grund) };
+}
+
+/** Formel-Zeichen und -Bausteine als Ersatz-Formen, passend zu einer schon fertigen Schrift im Format von daten.json
+    (für Schriften, die in der App mit dem Stift geschrieben wurden). → {zeichen: {z: [{t, b, s}]}, mathe} */
+export function ersatzMatheAus(glyphen, werte) {
+  const karte = new Map(Object.entries(glyphen).map(([z, gs]) => [z, gs.map(g => {
+    let unten = -Infinity; for (const [, sy, k] of g.s) { unten = Math.max(unten, sy); for (let i = 3; i < k.length; i += 4) unten = Math.max(unten, k[i]); }
+    return { teil: "A", schluessel: z, unten };
+  })]));
+  const m = ersatzMathe({ glyphen: new Map([...karte].filter(([z]) => /^[a-zA-Z0-9]$/.test(z) && !OHNE_GRUNDLINIE.includes(z))), werte });
+  const l = x => x.map(st => st.map(strichAus));
+  return { zeichen: Object.fromEntries([...m.zeichen].map(([z, gs]) => [z, gs.map(g => ({ t: "A", b: r2(g.breite), s: g.striche.map(strichAus) }))])),
+    mathe: { bruchstriche: l(m.bruchstriche), wurzeln: l(m.wurzeln), pfeile: l(m.pfeile), integrale: l(m.integrale), summen: l(m.summen) } };
 }

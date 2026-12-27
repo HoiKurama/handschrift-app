@@ -1,10 +1,17 @@
+<!DOCTYPE html>
+<html lang="de">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Handschrift">
+<meta name="theme-color" content="#eef1f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161a20" media="(prefers-color-scheme: dark)">
 <meta charset="utf-8">
 <title>Handschrift</title>
+<meta name="claude:search" content="Verwandelt getippten Text in die eigene Handschrift. Zeichen mit dem Stift schreiben, Text eintippen, Papier und Stift wählen, als PDF, Bild oder GoodNotes-Datei speichern. Formeln, Tabellen, Graphen und Arbeitsblätter gehen auch. Karopapier, blaue Knöpfe, gelber Textmarker.">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
 <style>
 /* Aufbau: oben eine feste Kopfleiste (Titel in der eigenen Schrift, Modus, Reiter). Schmal (Handy, iPad hochkant):
    ein Bereich nach dem anderen, Hauptknöpfe in einer Leiste unten. Breit (ab 900 px): links die Bereiche,
@@ -24,7 +31,7 @@
   --papier: #ffffff;
   --schatten: 0 1px 2px rgb(27 35 48 / .08), 0 8px 24px rgb(27 35 48 / .08);
   --hoch: 0 -6px 24px rgb(27 35 48 / .14);
-  --schrift: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --schrift: -apple-system, system-ui, "Segoe UI", sans-serif;   /* Systemschrift: offline, keine Anfrage nach außen */
   --gross: 1.125rem;
   --normal: 0.95rem;
   --klein: 0.82rem;
@@ -75,7 +82,9 @@ body {
   display: flex; align-items: center; min-height: 44px; padding: 0 10px; cursor: pointer;
   font: inherit; font-weight: 600; color: var(--leise); background: none; border: 0; border-radius: 0;
 }
-.modus span { font-size: 1rem; }
+.modus span { font-size: 1rem; white-space: nowrap; }
+.modus i { font-style: normal; }
+@media (max-width: 520px) { .modus i.lang { display: none; } .modus span { padding: 0 7px; font-size: .95rem; } .kopfzeile #titel { width: 116px; } }
 /* Textmarker-Strich hinter dem Wort: leicht schräg, nicht ganz bis oben */
 .modus input:checked + span, .reiter button[aria-selected="true"] {
   color: var(--tinte);
@@ -92,7 +101,10 @@ main { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-it
 .links { display: grid; gap: 20px; min-width: 0; }
 .pane { display: grid; gap: 16px; min-width: 0; align-content: start; }
 .pane:not(.aktiv) { display: none; }
-body[data-modus="text"] .nur-blatt, body[data-modus="blatt"] .nur-text { display: none !important; }
+body:not([data-modus="text"]) .nur-text, body:not([data-modus="blatt"]) .nur-blatt, body:not([data-modus="schrift"]) .nur-schrift { display: none !important; }
+body[data-modus="schrift"] main { grid-template-columns: minmax(0, 1fr); max-width: 860px; margin-inline: auto; }
+body[data-modus="schrift"] .links { position: static; max-height: none; overflow: visible; }
+body[data-modus="schrift"] .reiter { display: none; }
 
 /* schmal: Hauptknöpfe in einer festen Leiste unten */
 .leiste {
@@ -103,6 +115,7 @@ body[data-modus="text"] .nur-blatt, body[data-modus="blatt"] .nur-text { display
 }
 .leiste .knoepfe button { flex: 1 1 auto; padding-inline: 12px; }
 .leiste .variante { display: none; }
+.leiste #wuerfeln { flex: 1 1 auto; }
 .leiste .meldung:empty, .leiste .variante:empty { display: none; }
 .leiste .meldung { min-height: 0; }
 
@@ -249,7 +262,7 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 600; min-
 }
 
 /* ---------- Kopie für alle: Schrift einrichten (nur ohne daten.json) */
-body[data-einrichten] main, body[data-einrichten] .kopf { display: none !important; }
+body[data-einrichten] main, body[data-einrichten] .kopf, body[data-willkommen] main, body[data-willkommen] .kopf { display: none !important; }
 .meldung#holmeldung:empty, .meldung#groessenrat:empty { display: none; }
 .einrichten { max-width: 760px; margin: 0 auto; padding: 20px 0 40px; display: grid; gap: 24px; }
 .einkopf { display: grid; gap: 10px; justify-items: start; }
@@ -288,6 +301,86 @@ button.probe[aria-pressed="true"]::after { content: ""; position: absolute; left
 .fertig .meldung:empty { display: none; }
 .fertig ul { margin: 0; padding-left: 1.3em; font-size: var(--klein); color: var(--leise); }
 
+/* ---------- Regler, Farben */
+.regler { margin-top: 12px; display: grid; gap: 2px; }
+.regler input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--kuli); }
+.reglertext { display: flex; justify-content: space-between; font-size: var(--klein); color: var(--leise); margin-top: -8px; }
+.farbwahl span::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--f); margin-right: 6px; flex: none; border: 1px solid rgb(255 255 255 / .7); }
+.farbwahl, .farbwahl .wahl { flex-wrap: wrap; }
+.farbwahl .wahl label { flex: 1 1 30%; }
+
+/* ---------- Meine Schrift */
+.schriftblatt { background: #fff; border-radius: 6px; box-shadow: var(--schatten); overflow: hidden; }
+.schriftblatt canvas { display: block; width: 100%; height: auto; }
+.guete { display: grid; gap: 8px; }
+.guete strong { font-size: var(--gross); font-weight: 600; }
+.balken { height: 14px; border-radius: 3px; background: var(--karo-hell); overflow: hidden; }
+.balken i { display: block; height: 100%; width: 0; background: var(--marker); border-radius: 2px; }
+.vorschlaege { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vorschlaege .zk { min-width: 48px; min-height: 48px; padding: 0 10px; font-size: 1.35rem; font-weight: 500; }
+.wege { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.weg { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 14px 16px; min-height: 96px; align-content: start; }
+.weg b { font-size: var(--gross); font-weight: 600; }
+.weg small { font-size: var(--klein); font-weight: 400; line-height: 1.4; }
+.weg:not(.haupt) small { color: var(--leise); }
+.weg .stand { font-variant-numeric: tabular-nums; font-weight: 600; }
+.zeichengruppe h3 { font-size: var(--klein); font-weight: 600; color: var(--leise); margin: 6px 0; }
+.kacheln { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+.kachel { padding: 0; min-height: 74px; background: #fff; color: #5a6677; border-color: #d5dbe3; border-radius: 6px; position: relative; overflow: hidden; display: block; }
+.kachel canvas { display: block; width: 100%; height: 50px; }
+.kachel span { position: absolute; left: 6px; bottom: 3px; font-size: 0.74rem; font-weight: 500; }
+.kachel em { position: absolute; right: 6px; bottom: 3px; font-size: 0.72rem; font-style: normal; font-weight: 600; color: #2446b8; font-variant-numeric: tabular-nums; }
+.kachel.fremd { border-style: dashed; }
+.kachel.fremd canvas { opacity: .32; }
+.probenreihe { display: flex; flex-wrap: wrap; gap: 8px; }
+.probenreihe button { padding: 4px; min-height: 0; background: #fff; border-color: #d5dbe3; border-radius: 6px; position: relative; line-height: 0; }
+.probenreihe canvas { width: 92px; height: 92px; }
+.probenreihe button[aria-pressed="true"] canvas { opacity: .25; }
+.probenreihe button[aria-pressed="true"]::after { content: ""; position: absolute; left: 10px; right: 10px; top: 50%; border-top: 2px solid #c0392b; transform: rotate(-18deg); }
+
+/* Schreibfläche: füllt den Bildschirm, nichts scrollt, nichts lässt sich markieren */
+.schreiben { position: fixed; inset: 0; z-index: 50; background: var(--pult); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 10px;
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; overscroll-behavior: none; }
+.schreibkopf { display: flex; align-items: center; gap: 14px; }
+.schreibkopf .balken { flex: 1; height: 8px; }
+.schreibkopf .zaehler { font-variant-numeric: tabular-nums; color: var(--leise); font-size: var(--klein); white-space: nowrap; }
+.auftrag { display: flex; align-items: center; gap: 16px; min-height: 76px; }
+.auftrag .gross { font-size: 3.4rem; line-height: 1.1; font-weight: 400; min-width: 1.4em; text-align: center; }
+.auftrag b { display: block; font-size: var(--gross); font-weight: 600; }
+.auftrag span { color: var(--leise); font-size: var(--klein); }
+.auftrag .schalter { margin-left: auto; font-size: var(--klein); }
+#schreibfeld { width: 100%; height: 100%; max-height: 560px; align-self: center; display: block; background: #fff; border-radius: 8px; box-shadow: var(--schatten); touch-action: none; cursor: crosshair; }
+.schreibknoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
+.schreibknoepfe button { min-height: 52px; }
+.schreibknoepfe .platz { flex: 1; }
+#schreibweiter { position: relative; overflow: hidden; min-width: 130px; }
+#schreibweiter i { position: absolute; left: 0; bottom: 0; height: 5px; width: 0; background: rgb(255 214 51); }
+#schreibweiter.laeuft i { width: 100%; transition: width var(--pause, 1s) linear; }
+.zeile-der-zeichen { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.zeile-der-zeichen button { flex: none; width: 48px; height: 56px; min-height: 0; padding: 0; background: #fff; border-color: #d5dbe3; color: #9aa5b3; border-radius: 5px; font-weight: 400; font-size: 1.1rem; }
+.zeile-der-zeichen canvas { width: 100%; height: 100%; display: block; }
+.zeile-der-zeichen button[aria-current="true"] { border: 2px solid var(--kuli); color: var(--kuli); }
+@media (max-width: 600px), (max-height: 560px) {
+  .auftrag { min-height: 52px; } .auftrag .gross { font-size: 2.2rem; } .schreibknoepfe button { min-height: 44px; padding: 0 10px; font-size: .9rem; } .schreibknoepfe .platz { display: none; } .schreibknoepfe button { flex: 1 1 auto; }
+  .zeile-der-zeichen button { width: 38px; height: 44px; }
+}
+@media (max-height: 480px) { .zeile-der-zeichen { display: none; } }
+
+/* Willkommen */
+.willkommen { max-width: 720px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top, 0px)) 0 40px; display: grid; gap: 22px; min-height: 88dvh; align-content: center; }
+.willkommen h1 { font-size: 1.9rem; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+.willkommen p { margin: 0; max-width: 60ch; }
+.linkreihe { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.linkreihe button, .linkreihe label { border: 0; background: none; color: var(--kuli); padding: 0; min-height: 44px; font-weight: 500; font-size: var(--normal); display: flex; align-items: center; cursor: pointer; margin: 0; }
+.nurdatei { position: absolute; width: 1px; height: 1px; opacity: 0; }
+dialog.frage { border: 1px solid var(--rand); border-radius: 14px; background: var(--flaeche); color: var(--tinte); padding: 20px; width: min(420px, calc(100vw - 32px)); box-shadow: var(--hoch); }
+dialog.frage::backdrop { background: rgb(20 26 36 / .45); }
+dialog.frage p { margin: 0 0 16px; }
+dialog.frage .knoepfe { justify-content: flex-end; }
+.textguete { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: var(--klein); color: var(--leise); }
+.textguete button { min-height: 44px; font-size: var(--klein); padding: 0 12px; }
+
 /* ---------- Vorschau */
 .seiten { gap: 20px; min-width: 0; }
 figure { margin: 0; display: grid; gap: 6px; }
@@ -305,6 +398,7 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
     <div class="kopfzeile">
       <canvas id="titel" width="680" height="150" aria-label="Handschrift" role="img"></canvas>
       <div class="modus" role="radiogroup" aria-label="Was möchtest du machen?">
+        <label><input type="radio" name="modus" value="schrift"><span><i class="lang">Meine&nbsp;</i>Schrift</span></label>
         <label><input type="radio" name="modus" value="text" checked><span>Text</span></label>
         <label><input type="radio" name="modus" value="blatt"><span>Arbeitsblatt</span></label>
       </div>
@@ -312,13 +406,31 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
     <nav class="reiter" id="reiter" aria-label="Bereich"></nav>
   </header>
 
+  <section class="willkommen" id="willkommen" hidden aria-labelledby="willtitel">
+    <h1 id="willtitel">Tippen und in deiner Handschrift ausgeben</h1>
+    <p>Schreib deine Buchstaben einmal mit dem Apple Pencil. Danach setzt die App jeden Text so, als hättest du ihn
+      selbst geschrieben. Alles bleibt auf diesem Gerät.</p>
+    <div class="wege">
+      <button type="button" class="weg haupt" id="willschnell"><b>Schnellstart</b><small>Jeden Kleinbuchstaben einmal, 2 bis 3 Minuten. Den Rest ergänzt die App vorerst selbst.</small></button>
+      <button type="button" class="weg" id="willvoll"><b>Alle Zeichen</b><small>Auch Großbuchstaben, Ziffern und Satzzeichen, je dreimal. Etwa 20 Minuten, Pause jederzeit möglich. Am echtesten.</small></button>
+    </div>
+    <p class="hilfe">Weniger Proben heißt weniger echt: Zeichen, die du nicht geschrieben hast, leitet die App aus deinen ab
+      oder nimmt sie aus einer Ersatzschrift. Du kannst jederzeit weitere nachreichen.</p>
+    <div class="linkreihe">
+      <button type="button" id="willprobe">Erst mal ohne eigene Schrift ausprobieren</button>
+      <label for="willdatei">Sicherung laden</label><input class="nurdatei" type="file" id="willdatei" accept=".json,application/json">
+      <button type="button" id="willbogen">Probenbögen in GoodNotes ausfüllen</button>
+    </div>
+    <p class="meldung" id="willmeldung" role="status"></p>
+  </section>
+
   <section class="einrichten" id="einrichten" hidden aria-labelledby="eintitel">
     <div class="einkopf">
       <h1 id="eintitel"><span>Deine Handschrift</span> einrichten</h1>
       <p class="hilfe">Die App schreibt Texte in deiner eigenen Handschrift und speichert sie als GoodNotes-Datei.
         Dafür schreibst du einmal ein paar Probenbögen in GoodNotes, das dauert etwa eine Dreiviertelstunde.
         Deine Schrift bleibt nur auf diesem Gerät.</p>
-      <button type="button" id="einzurueck" hidden>Zurück zu meiner Schrift</button>
+      <button type="button" id="einzurueck">Zurück</button>
     </div>
     <div class="schritt">
       <h2><span class="nr">1</span>Probenbögen holen</h2>
@@ -374,18 +486,48 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
         <p class="meldung" id="fertigmeldung" role="status"></p>
       </div>
     </div>
-    <div class="schritt">
-      <h2>Schon eine Schrift gesichert?</h2>
-      <div>
-        <label for="schriftdatei">Sicherungsdatei von einem anderen Gerät laden</label>
-        <input type="file" id="schriftdatei" accept=".json,application/json">
-      </div>
-      <p class="meldung" id="lademeldung" role="status"></p>
-    </div>
   </section>
 
   <main>
     <div class="links" id="links">
+      <section class="pane nur-schrift" data-tab="schrift" id="schriftpult" aria-label="Meine Schrift">
+        <div class="schriftblatt"><canvas id="schriftprobe" role="img" aria-label="Beispielsatz in deiner Schrift"></canvas></div>
+        <div class="guete">
+          <strong id="guetetext"></strong>
+          <div class="balken" role="img" id="guetebalken"><i></i></div>
+          <p class="hilfe" id="gueteinfo"></p>
+        </div>
+        <div class="gruppe" id="grossbox" hidden>
+          <h2>Zu groß geschriebene Zeichen</h2>
+          <p class="hilfe" id="grosstext"></p>
+          <div class="knoepfe"><button type="button" class="haupt" id="grossneu">Klein neu schreiben</button><button type="button" id="grossweg">Weglassen</button></div>
+        </div>
+        <div class="gruppe" id="vorschlagbox">
+          <h2 id="vorschlagtitel"></h2>
+          <div class="vorschlaege" id="vorschlagliste"></div>
+        </div>
+        <div class="gruppe">
+          <h2>Zeichen schreiben</h2>
+          <div class="wege" id="wege"></div>
+        </div>
+        <div class="gruppe" id="kachelbox">
+          <h2>Deine Zeichen <span class="kurz">Antippen zum Ansehen, Neuschreiben oder Weglassen. Gestrichelt: noch nicht von dir.</span></h2>
+          <div id="kachelgruppen"></div>
+        </div>
+        <div class="gruppe" id="schriftbox">
+          <h2>Sicherung <span class="kurz" id="schriftstand"></span></h2>
+          <p class="hilfe">Deine Schrift liegt nur auf diesem Gerät. Eine Sicherungsdatei schützt sie, wenn der Browser seinen
+            Speicher leert, und bringt sie auf ein anderes Gerät.</p>
+          <div class="knoepfe">
+            <button type="button" id="schriftsichern">Sicherung speichern</button>
+            <button type="button" id="schriftladen">Sicherung laden</button><input class="nurdatei" type="file" id="schriftdatei" accept=".json,application/json" aria-label="Sicherungsdatei">
+            <button type="button" id="schriftneu">Probenbögen aus GoodNotes</button>
+            <button type="button" id="schriftweg">Geschriebene Zeichen löschen</button>
+          </div>
+          <p class="meldung" id="schriftmeldung" role="status"></p>
+        </div>
+      </section>
+
       <section class="pane nur-text" data-tab="text" id="pult" aria-label="Text">
         <div>
           <div class="feldkopf"><label for="text">Text</label>
@@ -404,15 +546,16 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
         <span class="formelfehler" id="formelvorschaufehler"></span>
       </div>
       <div class="zahlen" id="zahlen" aria-live="polite"></div>
+      <div class="textguete" id="textguete" hidden><span id="textguetetext"></span><button type="button" id="textguetebtn"></button></div>
       <div class="fehlt" id="formelfehler" hidden>
         <strong>Die Formel kann ich so nicht lesen</strong>
         <span id="formelfehlertext"></span>
       </div>
       <p class="hilfe" id="hinweise" hidden></p>
       <div class="fehlt" id="fehlt" hidden>
-        <strong>Für diese Zeichen gibt es keine Probe in deiner Schrift</strong>
+        <strong>Diese Zeichen lässt die App weg</strong>
         <div class="zeichen" id="fehlende"></div>
-        <span>Ersetze oder lösche sie, dann wird der Text gesetzt.</span>
+        <span>Dafür hat sie keine Form. Der übrige Text steht in der Vorschau.</span>
       </div>
         <fieldset class="einstellung" id="zielwahl">
           <legend>Wohin schreiben?</legend>
@@ -435,7 +578,7 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
           <label for="name">Dateiname</label>
           <input type="text" id="name" autocomplete="off" placeholder="wird aus dem Text gebildet">
         </div>
-        <p class="hilfe">Gespeichert wird eine ZIP-Datei. In der Dateien-App die ZIP antippen, sie entpackt sich.
+        <p class="hilfe">PDF und Bild kannst du gleich teilen oder drucken. Für GoodNotes wird eine ZIP-Datei gespeichert. In der Dateien-App die ZIP antippen, sie entpackt sich.
           Dann die .goodnotes-Datei darin antippen, sie öffnet sich in GoodNotes.</p>
       </section>
 
@@ -468,7 +611,83 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
       </section>
 
       <section class="pane nur-text" data-tab="einst" id="einstpane" aria-label="Einstellungen">
-        <div class="einstellungen raster" id="einstellungen">
+        <div id="einstellungen" class="einstellungen">
+        <div class="einstellungen raster">
+        <fieldset class="einstellung">
+          <legend>Schreibstil</legend>
+          <div class="wahl">
+            <label><input type="radio" name="stil" value="1"><span>ordentlich</span></label>
+            <label><input type="radio" name="stil" value="2"><span>normal</span></label>
+            <label><input type="radio" name="stil" value="3"><span>eilig</span></label>
+          </div>
+          <div class="regler">
+            <label for="unruhe">Unregelmäßigkeit</label>
+            <input type="range" id="unruhe" min="0" max="100" step="1">
+            <div class="reglertext" aria-hidden="true"><span>gleichmäßig</span><span>unruhig</span></div>
+          </div>
+        </fieldset>
+        <fieldset class="einstellung ">
+          <legend>Papier</legend>
+          <div class="wahl">
+            <label><input type="radio" name="papier" value="1"><span>kariert</span></label>
+            <label><input type="radio" name="papier" value="2"><span>liniert</span></label>
+            <label><input type="radio" name="papier" value="3"><span>blanko</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="einstellung ">
+          <legend>Korrekturrand</legend>
+          <div class="wahl">
+            <label><input type="radio" name="randlinie" value="0"><span>ohne</span></label>
+            <label><input type="radio" name="randlinie" value="1"><span>mit rotem Rand</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="einstellung ">
+          <legend>Schriftgröße</legend>
+          <div class="wahl">
+            <label><input type="radio" name="schriftgroesse" value="1"><span>klein</span></label>
+            <label><input type="radio" name="schriftgroesse" value="2"><span>mittel</span></label>
+            <label><input type="radio" name="schriftgroesse" value="3"><span>groß</span></label>
+            <label><input type="radio" name="schriftgroesse" value="4"><span>sehr groß</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="einstellung farbwahl">
+          <legend>Stiftfarbe</legend>
+          <div class="wahl">
+            <label><input type="radio" name="farbe" value="1"><span style="--f:#111">schwarz</span></label>
+            <label><input type="radio" name="farbe" value="2"><span style="--f:#003db8">blau</span></label>
+            <label><input type="radio" name="farbe" value="3"><span style="--f:#141f54">dunkelblau</span></label>
+            <label><input type="radio" name="farbe" value="4"><span style="--f:#595e66">Bleistift</span></label>
+            <label><input type="radio" name="farbe" value="5"><span style="--f:#0d6b33">grün</span></label>
+            <label><input type="radio" name="farbe" value="6"><span style="--f:#bf1a1f">rot</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="einstellung ">
+          <legend>Stiftdicke</legend>
+          <div class="wahl">
+            <label><input type="radio" name="dicke" value="1"><span>fein</span></label>
+            <label><input type="radio" name="dicke" value="2"><span>normal</span></label>
+            <label><input type="radio" name="dicke" value="3"><span>kräftig</span></label>
+            <label><input type="radio" name="dicke" value="4"><span>dick</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="einstellung ">
+          <legend>Seitenformat</legend>
+          <div class="wahl">
+            <label><input type="radio" name="format" value="2"><span>A4</span></label>
+            <label><input type="radio" name="format" value="1"><span>GoodNotes-Heft</span></label>
+          </div>
+          <p class="hilfe">Für PDF und Bild. GoodNotes-Dateien haben immer das Heftformat.</p>
+        </fieldset>
+        <fieldset class="einstellung">
+          <legend>Datum oben rechts</legend>
+          <div class="datumzeile">
+            <label class="schalter"><input type="checkbox" id="datumAn"><span>Datum schreiben</span></label>
+            <input type="text" id="datumText" inputmode="numeric" autocomplete="off" aria-label="Datum">
+          </div>
+        </fieldset>
+        </div>
+        <details class="prompt" id="mehreinst"><summary>Weitere Einstellungen</summary>
+        <div class="einstellungen raster">
         <fieldset class="einstellung">
           <legend>Zeilen</legend>
           <div class="wahl">
@@ -484,16 +703,6 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
             <label><input type="radio" name="absatz" value="1"><span>1 Kästchen</span></label>
             <label><input type="radio" name="absatz" value="2"><span>2 Kästchen</span></label>
             <label><input type="radio" name="absatz" value="3"><span>3 Kästchen</span></label>
-          </div>
-        </fieldset>
-        <fieldset class="einstellung">
-          <legend>Schrift</legend>
-          <div class="wahl">
-            <label><input type="radio" name="ordnung" value="1"><span>sehr ordentlich</span></label>
-            <label><input type="radio" name="ordnung" value="2"><span>ordentlich</span></label>
-            <label><input type="radio" name="ordnung" value="3"><span>normal</span></label>
-            <label><input type="radio" name="ordnung" value="4"><span>locker</span></label>
-            <label><input type="radio" name="ordnung" value="5"><span>flüchtig</span></label>
           </div>
         </fieldset>
         <fieldset class="einstellung">
@@ -530,13 +739,6 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
           <p class="hilfe">Kästchen vom rechten Papierrand, bis wohin geschrieben wird.</p>
         </fieldset>
         <fieldset class="einstellung">
-          <legend>Papier</legend>
-          <div class="wahl">
-            <label><input type="radio" name="papier" value="1"><span>Karo</span></label>
-            <label><input type="radio" name="papier" value="2"><span>liniert</span></label>
-          </div>
-        </fieldset>
-        <fieldset class="einstellung">
           <legend>Überschriften</legend>
           <div class="wahl">
             <label><input type="radio" name="ueberschrift" value="1"><span>mit Textmarker</span></label>
@@ -566,29 +768,9 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
             <label><input type="radio" name="trennung" value="0"><span>aus</span></label>
           </div>
         </fieldset>
-        <fieldset class="einstellung">
-          <legend>Stiftfarbe</legend>
-          <div class="wahl">
-            <label><input type="radio" name="farbe" value="1"><span>schwarz</span></label>
-            <label><input type="radio" name="farbe" value="2"><span>blau</span></label>
-          </div>
-        </fieldset>
-        <fieldset class="einstellung">
-          <legend>Datum oben rechts</legend>
-          <div class="datumzeile">
-            <label class="schalter"><input type="checkbox" id="datumAn"><span>Datum schreiben</span></label>
-            <input type="text" id="datumText" inputmode="numeric" autocomplete="off" aria-label="Datum">
-          </div>
-        </fieldset>
-      </div>
-        <div class="gruppe" id="schriftbox" hidden>
-          <h2>Deine Schrift <span class="kurz" id="schriftstand"></span></h2>
-          <div class="knoepfe">
-            <button type="button" id="schriftsichern">Als Datei sichern</button>
-            <button type="button" id="schriftneu">Neu lernen</button>
-          </div>
-          <p class="meldung" id="schriftmeldung" role="status"></p>
         </div>
+        </details>
+      </div>
         <details class="prompt" id="kibox">
         <summary>Spickzettel und Prompt für andere KIs</summary>
         <p class="hilfe">Antworten von ChatGPT oder Claude kannst du direkt einfügen: Überschriften werden
@@ -691,7 +873,9 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
       <div class="leiste nur-text" id="textleiste">
         <div class="knoepfe">
           <button type="button" id="wuerfeln">Neu würfeln</button>
-          <button type="button" class="haupt" id="speichern">Für GoodNotes speichern</button>
+          <button type="button" id="alspng">Bild</button>
+          <button type="button" id="alspdf">PDF</button>
+          <button type="button" id="speichern">GoodNotes</button>
         </div>
         <p class="meldung" id="meldung" role="status"></p>
         <span class="variante" id="variante"></span>
@@ -714,6 +898,41 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
       <p class="hilfe">Prüf die Antworten, bevor du das Blatt abgibst. Auch Claude macht Fehler.</p>
     </section>
   </main>
+
+  <div class="blech" id="zeichenblech" hidden role="dialog" aria-labelledby="zeichenblechname">
+    <div class="blechkopf"><label id="zeichenblechname"></label><button type="button" id="zeichenblechzu">Fertig</button></div>
+    <p class="hilfe" id="zeichenblechinfo"></p>
+    <div class="probenreihe" id="probenreihe"></div>
+    <div class="knoepfe">
+      <button type="button" class="haupt" id="zeichendazu">Noch eine Probe schreiben</button>
+      <button type="button" id="zeichenneu">Neu schreiben</button>
+    </div>
+  </div>
+
+  <div class="schreiben" id="schreiben" hidden role="dialog" aria-label="Zeichen schreiben">
+    <div class="schreibkopf">
+      <button type="button" id="schreibzu">Fertig</button>
+      <div class="balken"><i id="schreibbalken"></i></div>
+      <span class="zaehler" id="schreibzaehler"></span>
+    </div>
+    <div class="auftrag">
+      <div class="gross" id="schreibzeichen"></div>
+      <div><b id="schreibname"></b><span id="schreibhinweis" role="status"></span></div>
+      <label class="schalter"><input type="checkbox" id="schreibauto" checked><span>Automatisch weiter</span></label>
+    </div>
+    <canvas id="schreibfeld" aria-label="Schreibfläche auf Karopapier"></canvas>
+    <div class="schreibknoepfe">
+      <button type="button" id="schreibrueck">Rückgängig</button>
+      <button type="button" id="schreibwieder">Wiederholen</button>
+      <button type="button" id="schreibleer">Löschen</button>
+      <span class="platz"></span>
+      <button type="button" id="schreibspaeter">Überspringen</button>
+      <button type="button" class="haupt" id="schreibweiter">Weiter<i></i></button>
+    </div>
+    <div class="zeile-der-zeichen" id="schreibreihe"></div>
+  </div>
+
+  <dialog class="frage" id="frage"><p id="fragetext"></p><div class="knoepfe"><button type="button" id="fragenein">Abbrechen</button><button type="button" class="haupt" id="frageja"></button></div></dialog>
 
   <div class="blech" id="blatteditor" hidden role="dialog" aria-labelledby="blattfeldname">
     <div class="blechkopf">
@@ -738,6 +957,12 @@ figcaption { font-size: var(--klein); color: var(--leise); font-variant-numeric:
 
 const BEISPIEL = "Am Dienstag haben wir in Physik das Fadenpendel untersucht. Bei einer Länge von 80 cm brauchte es für zehn Schwingungen genau 18 Sekunden. Danach haben wir die Länge halbiert und die Messung wiederholt. Die Periode wurde kürzer, aber nicht halb so lang.\n\nDas passt zur Formel, denn die Schwingungsdauer wächst mit der Wurzel der Länge.";
 let D = null;            // Schrift und Vorlagen aus daten.json
+let LB = null;           // lebendig.js: natürliches Setzen (wird vor dem ersten Satz geladen)
+let ERS = null;          // ersatz.js: aus wenigen Zeichen eine ganze Schrift
+let SCH = null;          // schreiben.js: Zeichen mit dem Stift schreiben
+const localStorageLesen = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const merkerLesen = k => localStorageLesen("handschrift-" + k) === "1";
+const merkerSetzen = (k, an) => { try { localStorage.setItem("handschrift-" + k, an ? "1" : "0"); } catch {} };
 let seed = 1 + Math.floor(Math.random() * 9999);
 let satz = null;         // zuletzt gesetzter Text
 
@@ -791,7 +1016,7 @@ function affin(s, [a, b, c, d, e, f]) {
     const x = s.k[i], y = s.k[i + 1];
     k[i] = a * x + b * y + e; k[i + 1] = c * x + d * y + f;
   }
-  return { sx: a * s.sx + b * s.sy + e, sy: c * s.sx + d * s.sy + f, k, w: s.w };
+  return { ...s, sx: a * s.sx + b * s.sy + e, sy: c * s.sx + d * s.sy + f, k };   // Druck, Farbe und offene Enden bleiben
 }
 const verschoben = (striche, dx, dy) => striche.map(s => affin(s, [1, 0, 0, 1, dx, dy]));
 
@@ -801,13 +1026,33 @@ const ZUFALL = { groesse: 0.025, drehung: 1.0, hoehe: 0.012, abstand: 0.025 };
 const GROESSE_GEDAECHTNIS = 0.75, GROESSE_NEU = Math.sqrt(1 - GROESSE_GEDAECHTNIS ** 2);
 // Einstellungen wie im Befehl: --zeilen, --absatz, --ordnung (ORDNUNG, ZEILEN_DRIFT … in setzen.py)
 const ORDNUNG = { 1: 0.35, 2: 0.65, 3: 1.0, 4: 1.4, 5: 1.8 };
+// Web-App seit 2026-12-27: Schreibstil (1 ordentlich, 2 normal, 3 eilig) und Regler „unruhe“ 0–100 statt „ordnung“.
+// unruhe 10/30/50/70/90 entspricht ordnung 1–5. Je Stil: zusätzliche Neigung (Grad), Breite, Höhe, Verbindungen, Wortabstand.
+const STILE = { 1: { neigung: 0, breit: 1, hoch: 1, verbinden: 0.7, wort: 0.95, unruhe: 25 }, 2: { neigung: 0, breit: 1, hoch: 1, verbinden: 1, wort: 1, unruhe: 50 },
+  3: { neigung: 7, breit: 1.07, hoch: 0.95, verbinden: 1.5, wort: 1.06, unruhe: 78 } };
+function unruheFaktor(n) {
+  const x = [0, 10, 30, 50, 70, 90, 100], y = [0.15, 0.35, 0.65, 1, 1.4, 1.8, 2];
+  for (let i = 1; i < x.length; i++) if (n <= x[i]) return y[i - 1] + (y[i] - y[i - 1]) * Math.max(0, n - x[i - 1]) / (x[i] - x[i - 1]);
+  return 2;
+}
+const SCHRIFTGROESSE = { 1: 1, 2: 1.35, 3: 1.9, 4: 2.4 }, STIFTDICKE = { 1: 0.8, 2: 1, 3: 1.35, 4: 1.8 };
+/* Seite: format 1 = GoodNotes-Heft (Maß der Vorlagen), 2 = A4 mit 5-mm-Kästchen. Einheit bleibt dieselbe (1 Kästchen = D.karo).
+   Liniert auf A4: Linien alle 9 mm = 2 Schritte, „jede 2. Zeile“ schreibt also auf jede Linie. */
+function seitenMass(e) {
+  const K = D.karo, liniert = PAPIER(e.papier) === "liniert";
+  if (e.format !== 2) return { breite: D.layout.breite, hoehe: D.layout.hoehe, links: D.layout.links, rechts: D.layout.rechts, versatz: D.karo_versatz, P: D.papiere[PAPIER(e.papier)].layout, nur: 1 };
+  const breite = 42 * K, hoehe = 59.4 * K;
+  return { breite, hoehe, links: 2 * K, rechts: breite - 2 * K, versatz: 0, nur: liniert ? 2 : 1,
+    P: liniert ? { abstand: 0.9 * K, versatz: 0.9 * K, erste: 5 } : { abstand: K, versatz: 0, erste: 5 } };
+}
+const RANDLINIE = 4.5;   // Kästchen vom linken Papierrand (Korrekturrand)
 const ZEILEN_DRIFT = 0.1, ZEILEN_DRIFT_MAX = 0.1;
 // Zeilen untereinander (ZEILENLAGE_… in setzen.py): Anfang, Ende, Höhe, Schräge je Zeile in Kästchen, Stufe 2 doppelt
 const ZEILENLAGE = { anfang: 0.15, ende: 0.5, hoehe: 0.03, schraeg: 0.06, eng: 0.6 }, RAND_STANDARD = 2;   // eng: Faktor bei Zeilenabstand 1
 const ANTEIL_BUCHSTABENABSTAND = 0.3, ANTEIL_WORTABSTAND = 0.5;
-const STANDARD = { zeilen: 2, absatz: 2, ordnung: 3, zeilenlage: 1, randLinks: 2, randRechts: 2, papier: 1, ueberschrift: 1, marker: 1, unterstrich: 1, trennung: 1, farbe: 1 };   // zeilenlage 0 bündig, 1 etwas, 2 deutlich versetzt; randLinks/randRechts Kästchen vom Papierrand   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); unterstrich 1 an, 0 aus (dann Marker, beide aus: nichts); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
+const STANDARD = { zeilen: 2, absatz: 2, stil: 2, unruhe: 50, zeilenlage: 1, randLinks: 2, randRechts: 2, papier: 1, ueberschrift: 1, marker: 1, unterstrich: 1, trennung: 1, farbe: 1, format: 1, schriftgroesse: 1, dicke: 2, randlinie: 0 };   // zeilenlage 0 bündig, 1 etwas, 2 deutlich versetzt; randLinks/randRechts Kästchen vom Papierrand   // papier 1 Karo, 2 liniert; ueberschrift 1 Marker, 2 Strich; marker 1 an, 0 aus (dann Überschriften unterstrichen); unterstrich 1 an, 0 aus (dann Marker, beide aus: nichts); trennung 1 an, 0 aus; farbe 1 schwarz, 2 blau
 // Stiftfarben wie goodnotes.STIFT_FARBEN (Feld 4 des Strichs); schwarz = Vorbild unverändert
-const STIFT_FARBEN = { 1: null, 2: [0.0, 0.24, 0.72, 1.0] };
+const STIFT_FARBEN = { 1: null, 2: [0.0, 0.24, 0.72, 1.0], 3: [0.08, 0.12, 0.33, 1.0], 4: [0.35, 0.37, 0.4, 1.0], 5: [0.05, 0.42, 0.2, 1.0], 6: [0.75, 0.1, 0.12, 1.0] };
 const TRENN_PLATZ = 1.5;   // Kästchen, die am Zeilenende mindestens frei bleiben müssten (setzen.TRENN_PLATZ)
 const BINDESTRICH_MITTE = 0.1, BINDESTRICH_BREITE = 0.16;   // setzen._bindestrich
 
@@ -869,6 +1114,8 @@ function istFormel(wort) {
   return /[\d²³⁴()=]/.test(kern) && buchstaben <= 2;
 }
 
+/** Gibt es das Zeichen (auch zusammengesetzt wie č)? */
+const hatZeichen = c => hat(D.glyphen, c) || !!D.nachbauen?.(c);
 function zerlegen(wort, bSchluessel) {
   wort = [...wort].map(c => D.ersatz[c] ?? c).join("");
   if (wort.startsWith('"')) wort = "„" + wort.slice(1);
@@ -879,8 +1126,8 @@ function zerlegen(wort, bSchluessel) {
     const treffer = bSchluessel.find(b => wort.startsWith(b, i));
     if (treffer) { out.push(treffer); i += treffer.length; continue; }
     const c = String.fromCodePoint(wort.codePointAt(i));
-    if (!D.glyphen[c]) throw { fehlt: c };
-    out.push(c); i += c.length;
+    if (hatZeichen(c)) out.push(c);   // Unbekanntes (Emoji, fremde Schriften) fällt weg, setze() meldet es vorher
+    i += c.length;
   }
   return out;
 }
@@ -1060,24 +1307,19 @@ function kiBloecke(text) {
   return { bloecke: out, hinweise };
 }
 
+/* Zeichen, die die App nicht schreiben kann (Emoji, fremde Schriften). Sie werden weggelassen, nie als Kästchen gezeigt. */
+const UNSICHTBAR = /[\s\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufe00-\ufe0f\ufeff\u00ad]/u;
 function fehlendeZeichen(text) {
-  const bS = bSchluesselListe(), fehlt = new Set();
-  const pruefe = wort => {
-    let rest = wort;
-    for (let n = 0; n < 50; n++) {
-      try { zerlegen(rest, bS); break; }
-      catch (e) { if (!e.fehlt) throw e; fehlt.add(e.fehlt); rest = rest.split(e.fehlt).join(""); if (!rest) break; }
-    }
-  };
-  for (const b of kiBloecke(text).bloecke) {
-    if (b.marke) pruefe(b.marke);
-    const texte = [b.text, ...(b.tabelle || []).flat().map(c => c.split("$").map((t, i) => i % 2 ? t : t.replace(/(?<![\w])-(?=\d)/g, "–")).join("$"))];
-    for (const t0 of texte) for (const [art, t] of abschnitte(t0.replaceAll(AUF, "").replaceAll(ZU, ""))) {
-      if (art === "text") t.split(/\s+/).filter(Boolean).forEach(pruefe);
-      else for (const c of formelZeichen(formelLesen(t))) if (!D.glyphen[D.ersatz[c] ?? c]) fehlt.add(c);
-    }
-  }
+  const fehlt = new Set();
+  for (const c of text.normalize("NFC")) if (!UNSICHTBAR.test(c) && !hat(KI_ERSETZEN, c) && !KUERZEL_ZEICHEN.includes(c)) { const z = D.ersatz[c] ?? c; if (![...z].every(hatZeichen)) fehlt.add(c); }
   return [...fehlt];
+}
+const KUERZEL_ZEICHEN = "•‣◦▪▫●○⁃∙$^_*#{}[]|\\`~⟪⟫";   // Listenpunkte und Zeichen der Kürzel liest kiBloecke()
+function nurSchreibbar(text) {   // → [Text ohne Unbekanntes, was weggefallen ist]
+  text = text.normalize("NFC");
+  const weg = fehlendeZeichen(text), raus = new Set(weg);
+  if (!weg.length && !/[\u200b-\u200f\u2060\ufe00-\ufe0f\ufeff\u00ad]/.test(text)) return [text, weg];
+  return [[...text].filter(c => !raus.has(c) && !/[\u200b-\u200f\u2060\ufe00-\ufe0f\ufeff\u00ad]/.test(c)).join(""), weg];
 }
 
 let _bS = null;
@@ -1091,7 +1333,7 @@ function abbilden(striche, fn) {
   return striche.map(s => {
     const [sx, sy] = fn(s.sx, s.sy), k = new Array(s.k.length);
     for (let i = 0; i < s.k.length; i += 2) { const [x, y] = fn(s.k[i], s.k[i + 1]); k[i] = x; k[i + 1] = y; }
-    return { sx, sy, k, w: s.w };
+    return { ...s, sx, sy, k };
   });
 }
 const skaliert = (st, f) => st.map(s => affin(s, [f, 0, 0, f, 0, 0]));
@@ -1266,56 +1508,96 @@ function graphPlanen(g) {
 
 function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLayout = null, start = 0) {   // start: Heft, erste Zeile (ab P.erste)   // rahmenLayout {L, P}: z. B. ein Feld auf einem Arbeitsblatt
   // neu: Wortnummer → wie oft angetippt; dieses Wort bekommt eigenen Zufall, alle anderen bleiben gleich
-  const W = D.werte, K = D.karo, letzte = {};
+  const W = D.werte, K = D.karo, letzte = {}, stil = STILE[einst.stil] || STILE[2];
+  // Schriftgröße q: gesetzt wird auf einer um q kleineren Seite, am Ende wird alles um q vergrößert
+  const S = seitenMass(einst), q = rahmenLayout ? 1 : SCHRIFTGROESSE[einst.schriftgroesse] || 1;
   // Rand (rand_layout in setzen.py): je Kästchen mehr rückt der Text eines weiter nach innen; nicht in Feldern
-  const L = rahmenLayout?.L || { ...D.layout, links: D.layout.links + ((einst.randLinks ?? RAND_STANDARD) - RAND_STANDARD) * K,
-    rechts: D.layout.rechts - ((einst.randRechts ?? RAND_STANDARD) - RAND_STANDARD) * K };
-  const zl = rahmenLayout ? 0 : (einst.zeilenlage ?? 0) * (einst.zeilen === 1 ? ZEILENLAGE.eng : 1);
-  let z = Zufall(startwert), wortNr = 0, groesseLauf = 0;
-  const P = rahmenLayout?.P || D.papiere[PAPIER(einst.papier)].layout, A = P.abstand, linieY = k => P.versatz + k * A;
-  const za = einst.zeilen, luecke = einst.absatz, u = ORDNUNG[einst.ordnung];
-  const bS = bSchluesselListe();
+  const randL = Math.max(S.links + ((einst.randLinks ?? RAND_STANDARD) - RAND_STANDARD) * K, einst.randlinie ? S.versatz + (RANDLINIE + 0.5) * K : 0);
+  const L = rahmenLayout?.L || { breite: S.breite / q, hoehe: S.hoehe / q, links: randL / q,
+    rechts: (S.rechts - ((einst.randRechts ?? RAND_STANDARD) - RAND_STANDARD) * K) / q };
+  const zl = rahmenLayout ? 0 : (einst.zeilenlage ?? 0) * (einst.zeilen === 1 ? ZEILENLAGE.eng : 1) / q;   // große Schrift: Versatz bleibt in Kästchen gleich
+  let z = Zufall(startwert), wortNr = 0;
+  const lauf = { groesse: 0, neigung: 0, hoehe: 0, abstand: 0, wort: 0 };   // was langsam wandert statt zu springen
+  const P = rahmenLayout?.P || { ...S.P, abstand: S.P.abstand / q, versatz: S.P.versatz / q }, A = P.abstand, linieY = k => P.versatz + k * A;
+  const za = einst.zeilen, luecke = einst.absatz, u = unruheFaktor(einst.unruhe ?? 50);
+  const xh = W.x_hoehe * W.massstab * K, ziel = optischesZiel(), anteil = D._verbindung ??= LB.verbindungsAnteil(D.glyphen);
+  const wander = (was, streuung, treue) => lauf[was] = treue * lauf[was] + z.gauss(0, streuung * u * Math.sqrt(1 - treue * treue));
+  const welleG = LB.rauschen1(startwert * 31 + 1), welleN = LB.rauschen1(startwert * 31 + 2), welleW = LB.rauschen1(startwert * 31 + 3);
+  const bS = bSchluesselListe(), selten = new Set(bS.filter(p => D.glyphen[p].length < 3));
   const woerter = [], linien = [];
+  let weg; [text, weg] = nurSchreibbar(text); datum = nurSchreibbar(datum)[0];
   const { bloecke, hinweise } = kiBloecke(text);
 
-  function stueck(schluessel) {
-    const gs = D.glyphen[schluessel];
-    const moeglich = gs.map((_, i) => i).filter(i => i !== letzte[schluessel]);
-    const v = moeglich.length ? z.wahl(moeglich) : 0;
-    letzte[schluessel] = v;
-    const g = gs[v];
+  function stueck(schluessel, imWort) {
+    const gs = D.glyphen[schluessel], n = gs.length;
+    const merk = { im: imWort.get(schluessel) || new Map(), letzte: letzte[schluessel] };
+    const v = LB.varianteWaehlen(n, merk, z.next);
+    imWort.set(schluessel, merk.im); letzte[schluessel] = v;
+    const g = gs[v], tag = seite * 40 + zeile;   // über die Seite wandern Größe und Neigung ganz langsam
     let f, schraeg;
     if (g.t === "B") { f = W.massstab / W.massstab_teil_b; schraeg = W.neigung_fliesstext - W.neigung_teil_b; }
     else { f = W.massstab * (D.groesse[schluessel] ?? 1); schraeg = W.neigung_fliesstext - W.neigung_einzeln; }
     const [lo, hi] = spanne(1, 0.94, 1.06, u);
-    groesseLauf = GROESSE_GEDAECHTNIS * groesseLauf + z.gauss(0, ZUFALL.groesse * u * GROESSE_NEU);
-    f *= Math.max(lo, Math.min(hi, 1 + groesseLauf));
-    const winkel = z.gauss(0, ZUFALL.drehung * u) * Math.PI / 180;
+    f *= Math.max(lo, Math.min(hi, 1 + wander("groesse", ZUFALL.groesse, GROESSE_GEDAECHTNIS) + 0.015 * u * welleG(tag / 5)));
+    const winkel = z.gauss(0, 0.5 * ZUFALL.drehung * u) * Math.PI / 180;
+    schraeg += stil.neigung + wander("neigung", 1.1, 0.85) + 1.2 * u * welleN(tag / 7);
     const sch = -Math.tan(schraeg * Math.PI / 180);
-    const dy = (D.hoehe[schluessel] ?? 0) + z.gauss(0, ZUFALL.hoehe * u * K);
+    const dy = (D.hoehe[schluessel] ?? 0) + wander("hoehe", 1.2 * ZUFALL.hoehe * K, 0.6);
+    const fx = f * stil.breit * (1 + z.gauss(0, 0.02 * u)), fy = f * stil.hoch;
     const cos = Math.cos(winkel), sin = Math.sin(winkel);
-    const a = f, b = f * sch, c = 0, d = f;
-    const m = [cos * a - sin * c, cos * b - sin * d, sin * a + cos * c, sin * b + cos * d, 0, dy];
-    const striche = g.s.map(([sx, sy, k]) => affin({ sx, sy, k, w: D.stift }, m));
+    const m = [cos * fx, cos * fy * sch - sin * fy, sin * fx, sin * fy * sch + cos * fy, 0, dy];
+    let striche = g.s.map(([sx, sy, k, d]) => affin(d ? { sx, sy, k, w: D.stift, d } : { sx, sy, k, w: D.stift }, m));
+    // sanft verformen, bei wenigen Varianten mehr, damit Wiederholungen nicht auffallen
+    const oft = [...merk.im.values()].reduce((a, b) => a + b, 0) > n ? 1.25 : 1;
+    striche = LB.verziehen(striche, z.u32() % 1e6, 0.0085 * K * (0.35 + 0.65 * u) * (n >= 5 ? 1 : n >= 3 ? 1.25 : n === 2 ? 1.6 : 1.9) * oft, 0.42 * K);
     return { schluessel, variante: v, striche };
+  }
+  /* Optischer Zielabstand: so viel Weiß, dass häufige Buchstabenpaare im Mittel so breit laufen wie mit dem gemessenen
+     Kasten-Abstand dieser Schrift. Einmal je Schrift gerechnet. */
+  function optischesZiel() {
+    if (D._ziel !== undefined) return D._ziel;
+    const pr = {}, holen = c => pr[c] ??= LB.profil(D.glyphen[c][0].s.map(([sx, sy, k]) => affin({ sx, sy, k }, [W.massstab, 0, 0, W.massstab, 0, 0])), K);
+    const x = W.x_hoehe * W.massstab * K, w = [];
+    for (const [a, b] of ["en", "er", "ch", "de", "ei", "ie", "in", "te", "ge", "un", "nd", "es", "au", "st", "be", "se", "an", "re", "he", "it", "li", "la", "ma", "ns", "ra", "wo", "vo", "zu", "ha", "el", "ab", "da"])
+      if (D.glyphen[a] && D.glyphen[b]) { const p = holen(a), r = holen(b); w.push([p, r, p.x1 - r.x0 + W.buchstabenabstand * K]); }
+    if (!w.length) return D._ziel = 0.12 * K;
+    let lo = 0, hi = 0.32 * K;   // gleiche mittlere Breite wie bisher
+    for (let i = 0; i < 18; i++) {
+      const m = (lo + hi) / 2, diff = w.reduce((s, [p, r, t]) => s + LB.optischerAbstand(p, r, m, x, K) - t, 0);
+      if (diff > 0) hi = m; else lo = m;
+    }
+    return D._ziel = (lo + hi) / 2;
   }
 
   function wort(textWort) {
-    const stuecke = [];
-    let x = 0;
-    for (const schluessel of zerlegen(textWort, bS)) {
-      const st = stueck(schluessel);
+    const stuecke = [], imWort = new Map();
+    let vor = null;
+    // Paare und Wörter mit nur ein, zwei Proben nicht jedes Mal nehmen, sonst sieht man die Wiederholung
+    const paare = selten.size ? bS.filter(p => !selten.has(p) || z.next() < 0.3 + 0.2 * D.glyphen[p].length) : bS;
+    for (const schluessel of zerlegen(textWort, paare)) {
+      const st = stueck(schluessel, imWort);
       if (schluessel === "-" && textWort.length > 1) {   // Binde-/Trennstrich auf halbe x-Höhe, etwas länger
         const [x0, y0, x1, y1] = rahmen(st.striche), f = Math.max(1, BINDESTRICH_BREITE * K / Math.max(x1 - x0, 1e-6));
         st.striche = st.striche.map(s => affin(s, [f, 0, 0, 1, x0 - f * x0, -BINDESTRICH_MITTE * K - (y0 + y1) / 2]));
       }
-      if (stuecke.length) {
-        const mittel = D.satzzeichen.includes(schluessel) ? W.abstand_vor_satzzeichen : W.buchstabenabstand;
-        x += Math.max(0, mittel * K + z.gauss(0, ZUFALL.abstand * abstandFaktor(u, ANTEIL_BUCHSTABENABSTAND) * K));
+      let p = LB.profil(st.striche, K), dx = -p.x0;
+      if (vor) {
+        const extra = wander("abstand", ZUFALL.abstand * 0.8 * K, 0.5) * abstandFaktor(u, ANTEIL_BUCHSTABENABSTAND) / u;
+        const beide = [vor.schluessel, schluessel].every(c => /\p{L}/u.test(c));
+        if (beide) dx = Math.max(LB.optischerAbstand(vor.p, p, ziel, xh, K) + extra, LB.optischerAbstand(vor.p, p, 0, xh, K));
+        else {   // Satzzeichen und Ziffern: wie gemessen vom Kasten aus
+          const mittel = !istAlnum(schluessel) ? Math.max(W.abstand_vor_satzzeichen, W.buchstabenabstand) : W.ziffernabstand ?? W.buchstabenabstand;
+          const zahl = /\d$/.test(vor.schluessel) && /^\d/.test(schluessel);   // Ziffern berühren sich nie: Strichbreite plus Luft
+          dx = vor.p.x1 - p.x0 + Math.max(zahl ? D.stift + 0.04 * K : 0.02 * K, mittel * K + extra);
+        }
       }
-      st.striche = verschoben(st.striche, x - rahmen(st.striche)[0], 0);
-      stuecke.push(st);
-      x = rahmen(st.striche)[2];
+      st.striche = verschoben(st.striche, dx, 0);
+      p = { l: p.l.map(v => v + dx), r: p.r.map(v => v + dx), x0: p.x0 + dx, x1: p.x1 + dx };
+      if (vor && /\p{Ll}$/u.test(vor.schluessel) && /^\p{Ll}/u.test(schluessel)) {   // Verbindungsstrich, so oft wie in der eigenen Schrift
+        const a = [...vor.schluessel].at(-1), wieoft = Math.min(0.95, (anteil.je[a] ?? anteil.alle ?? 0.3) * stil.verbinden);
+        if (z.next() < wieoft) { const v = LB.verbinden(vor.st.striche, st.striche, K); if (v) st.striche = [v, ...st.striche]; }
+      }
+      stuecke.push(st); vor = { schluessel, p, st };
     }
     return { text: textWort, stuecke };
   }
@@ -1334,9 +1616,10 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       const [lo, hi] = spanne(m, 0.5 * m, 1.5 * m, uw);
       return K * Math.max(lo, Math.min(hi, a));
     }
-    const m = W.wortabstand, a = z.gauss(m, W.wortabstand_streuung * uw);
-    const [lo, hi] = spanne(m, W.wortabstand_min, W.wortabstand_max, uw);
-    return K * Math.max(lo, Math.min(hi, a));
+    // Wortabstand wandert über Zeile und Seite; einzelne Sprünge sind kleiner als die gemessene Streuung, in der auch die Wortformen stecken
+    const m = W.wortabstand * stil.wort, streu = Math.min(W.wortabstand_streuung, 0.3 * m) * uw / u;
+    const a = m * (1 + 0.07 * u * welleW(seite * 9 + zeile / 4 + x / (14 * K))) + wander("wort", 0.4 * streu, 0.55);
+    return K * Math.max(0.62 * m, Math.min(1.5 * m, a));
   }
 
   /* ---------------- Formeln (wie formelsatz.py): Kästen mit Grundlinie y = 0, linke Tintenkante x = 0 */
@@ -1687,13 +1970,16 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       drift = Math.max(-grenze, Math.min(grenze, ende)) / (L.rechts - L.links);
     }
   };
-  const neueLage = () => {   // jede Zeile etwas anders als die vorige (nur bei zeilenlage ≥ 1 gewürfelt)
+  let welle = LB.rauschen1(startwert), wNr = 0;
+  const neueLage = () => {   // jede Zeile folgt halb der vorigen: Rand, Höhe und Schräge wandern über die Seite
+    welle = LB.rauschen1(startwert * 13 + 7 * ++wNr);
     if (!zl) return;
-    const g = (sigma, unten, oben) => Math.max(unten * sigma, Math.min(oben * sigma, z.gauss(0, sigma)));
-    lage.anfang = g(ZEILENLAGE.anfang * zl * K, -1.5, 2);
-    lage.rechts = L.rechts - Math.abs(g(ZEILENLAGE.ende * zl * K, -2, 2));
-    lage.hoehe = g(ZEILENLAGE.hoehe * zl * K, -2, 2);
-    lage.schraeg = g(ZEILENLAGE.schraeg * zl * K, -2, 2) / (L.rechts - L.links);
+    const g = (alt, sigma, unten, oben) => Math.max(unten * sigma, Math.min(oben * sigma, 0.55 * alt + z.gauss(0, 0.84 * sigma)));
+    lage.anfang = g(lage.anfang, ZEILENLAGE.anfang * zl * K, -1.5, 2);
+    lage.rechts = L.rechts - Math.abs(g(0, ZEILENLAGE.ende * zl * K, -2, 2));
+    lage.hoehe = g(lage.hoehe, ZEILENLAGE.hoehe * zl * K, -2, 2);
+    lage.schraegK = g(lage.schraegK || 0, ZEILENLAGE.schraeg * zl * K, -2, 2);
+    lage.schraeg = lage.schraegK / (L.rechts - L.links);
   };
   const neueZeile = schritt => {
     zeile++; versatz += schritt;
@@ -1705,7 +1991,8 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
   };
   const seiteNochLeer = () => seite > 0 && zeile === 0 && !woerter.some(w => w.seite === seite) && !linien.some(([s]) => s === seite);   // auch Graph/Tabelle zählt
   function setzen(w, xLinks) {
-    let ziel = grundlinie() + K * z.gauss(W.grundlinie_mittel, W.grundlinie_streuung * u);
+    let ziel = grundlinie() + K * z.gauss(W.grundlinie_mittel, 0.4 * W.grundlinie_streuung * u);
+    ziel += 0.035 * K * u * welle((xLinks - L.links) / (6 * K));   // Grundlinie schwingt sanft über die Zeile
     if (drift) ziel += drift * (xLinks - L.links);
     if (zl) ziel += lage.hoehe + lage.schraeg * (xLinks - L.links);
     const dy = ziel - unterkante(w), dx = xLinks - rahmen(alle(w))[0];
@@ -1762,10 +2049,10 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
       const wtext = typeof e === "string" ? e : "";
       const nr = wortNr++, bauen = () => typeof e === "string" ? wort(e) : formelwort(e);
       const nebenbei = (fn, salz) => {   // mit eigenem Zufall bauen, danach geht der Hauptzufall weiter wie vorher
-        const haupt = z, merk = { ...letzte }, fmerk = { ...fLetzte }, lauf = groesseLauf;   // Variantengedächtnis wie ohne
+        const haupt = z, merk = { ...letzte }, fmerk = { ...fLetzte }, laufMerk = { ...lauf };   // Variantengedächtnis wie ohne
         z = Zufall((startwert * 7919 + nr * 104729 + (neu[nr] || 0) * 15485863 + salz) >>> 0);
         const ergebnis = fn();
-        z = haupt; groesseLauf = lauf;
+        z = haupt; Object.assign(lauf, laufMerk);
         for (const k of Object.keys(letzte)) delete letzte[k];
         Object.assign(letzte, merk);
         for (const k of Object.keys(fLetzte)) delete fLetzte[k];
@@ -1854,40 +2141,63 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
     woerter.push(w);
   }
   const seiten = Math.max(0, ...woerter.map(w => w.seite), ...linien.map(([n]) => n)) + 1;
+  // Schriftgröße und Strichstärke zum Schluss (Textmarker behalten ihre Breite)
+  const dick = rahmenLayout ? 1 : STIFTDICKE[einst.dicke] || 1;
+  if (q !== 1 || dick !== 1) {
+    const g = s => ({ ...affin(s, [q, 0, 0, q, 0, 0]), w: s.farbe ? s.w * q : s.w * dick * Math.sqrt(q) });
+    for (const w of woerter) { w.stuecke.forEach(s => { s.striche = s.striche.map(g); }); w.gl *= q; }
+    for (const l of linien) l[1] = g(l[1]);
+  }
   const striche = Array.from({ length: seiten }, (_, i) =>
     [...woerter.filter(w => w.seite === i).flatMap(alle), ...linien.filter(([n]) => n === i).map(([, q]) => q)]);
-  return { woerter, seiten, striche, hinweise };
+  return { woerter, seiten, striche, hinweise, weg };
 }
 
 /* ------------------------------------------------------------------ Zeichnen */
-const papierJetzt = () => HEFT.aktiv() ? HEFT.papierNr() : einst.papier;
-function zeichneSeite(canvas, striche, breitePx, alt = []) {   // alt: Striche, die schon im Heft stehen (grau)
-  const L = D.layout, dpr = Math.min(window.devicePixelRatio || 1, 3), P = D.papiere[PAPIER(papierJetzt())].layout;
-  const m = breitePx / L.breite;
-  canvas.width = Math.round(L.breite * m * dpr);
-  canvas.height = Math.round(L.hoehe * m * dpr);
+const einstJetzt = () => HEFT.aktiv() ? { ...einst, papier: HEFT.papierNr(), format: 1, randlinie: 0 } : einst;
+/* Papierlinien als Liste [x0, y0, x1, y1, Art] in Seiten-Einheiten: für Vorschau, PNG und PDF dieselben */
+function papierLinien(e) {
+  const S = seitenMass(e), out = [];
+  if (e.papier === 2) for (let v = S.P.versatz, i = 0; v < S.hoehe; v += S.P.abstand, i++) { if (i % S.nur === S.P.erste % S.nur) out.push([0, v, S.breite, v, "karo"]); }
+  else if (e.papier !== 3) {
+    for (let v = S.versatz || D.karo; v < S.breite - 1; v += D.karo) out.push([v, 0, v, S.hoehe, "karo"]);
+    for (let v = S.versatz || D.karo; v < S.hoehe - 1; v += D.karo) out.push([0, v, S.breite, v, "karo"]);
+  }
+  if (e.randlinie) out.push([S.versatz + RANDLINIE * D.karo, 0, S.versatz + RANDLINIE * D.karo, S.hoehe, "rand"]);
+  return out;
+}
+const PAPIERFARBE = { karo: "#d0d6de", rand: "#e8a5a5" };
+function zeichneSeite(canvas, striche, breitePx, alt = [], e = einstJetzt(), dpr = Math.min(window.devicePixelRatio || 1, 3)) {   // alt: Striche, die schon im Heft stehen (grau)
+  const S = seitenMass(e), m = breitePx / S.breite;
+  canvas.width = Math.round(S.breite * m * dpr);
+  canvas.height = Math.round(S.hoehe * m * dpr);
   const g = canvas.getContext("2d");
   g.setTransform(m * dpr, 0, 0, m * dpr, 0, 0);
-  g.fillStyle = "#ffffff"; g.fillRect(0, 0, L.breite, L.hoehe);
-  g.strokeStyle = "#d0d2d3"; g.lineWidth = 0.92;
-  g.beginPath();
-  if (PAPIER(papierJetzt()) === "liniert") {
-    for (let v = P.versatz; v < L.hoehe; v += P.abstand) { g.moveTo(0, v); g.lineTo(L.breite, v); }
-  } else {
-    for (let k = 0; karoLinie(k) < Math.max(L.breite, L.hoehe); k++) {
-      const v = karoLinie(k);
-      g.moveTo(v, 0); g.lineTo(v, L.hoehe); g.moveTo(0, v); g.lineTo(L.breite, v);
-    }
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, S.breite, S.hoehe);
+  g.lineWidth = 0.92;
+  for (const art of ["karo", "rand"]) {
+    g.strokeStyle = PAPIERFARBE[art]; g.beginPath();
+    for (const [x0, y0, x1, y1, a] of papierLinien(e)) if (a === art) { g.moveTo(x0, y0); g.lineTo(x1, y1); }
+    g.stroke();
   }
-  g.stroke();
   if (alt.length) zeichneStriche(g, alt, "#9aa3ad");
   for (const s of striche.filter(s => s.farbe)) {   // Textmarker halb durchsichtig unter der Schrift
     const [r, gr, b, a] = s.farbe;
     zeichneStriche(g, [s], `rgba(${Math.round(r * 255)}, ${Math.round(gr * 255)}, ${Math.round(b * 255)}, ${a})`);
   }
-  zeichneStriche(g, striche.filter(s => !s.farbe), stiftCss());
+  zeichneTinte(g, striche.filter(s => !s.farbe), stiftRgb(e), 1.1 / Math.max(1, m * dpr / 2));
 }
-const stiftCss = () => { const f = STIFT_FARBEN[einst.farbe]; return f ? `rgb(${f.slice(0, 3).map(v => Math.round(v * 255)).join(", ")})` : "#111111"; };
+const stiftRgb = e => (STIFT_FARBEN[e.farbe] || [0.067, 0.067, 0.067]).slice(0, 3).map(v => Math.round(v * 255));
+/* Stift mit Druck: gefüllte Umrisse statt gleich breiter Linien, die Tinte schwankt ganz leicht */
+function zeichneTinte(g, striche, rgb, fein = 1.1) {
+  striche.forEach((s, i) => {
+    const [hell, breit] = LB.tinte(i), teile = LB.umriss(s, breit, fein);
+    g.fillStyle = `rgb(${rgb.map(v => Math.round(v + (255 - v) * hell)).join(",")})`;
+    g.beginPath();
+    for (const p of teile) { g.moveTo(p[0][0], p[0][1]); for (let j = 1; j < p.length; j++) g.lineTo(p[j][0], p[j][1]); g.closePath(); }
+    g.fill();
+  });
+}
 function zeichneStriche(g, striche, farbe) {
   g.strokeStyle = farbe; g.fillStyle = farbe; g.lineCap = "round"; g.lineJoin = "round";
   for (const s of striche) {
@@ -1913,7 +2223,7 @@ function zeichneTitel() {
     const g = c.getContext("2d");
     g.setTransform(m * dpr, 0, 0, m * dpr, (rand - x0) * m * dpr, (rand - y0) * m * dpr);
     const farbe = getComputedStyle(document.documentElement).getPropertyValue("--tinte").trim() || "#1b2330";
-    zeichneStriche(g, st.map(s => ({ ...s, w: D.stift * 1.25 })), farbe);
+    zeichneStriche(g, st.map(s => ({ ...s, w: D.stift * 0.9 })), farbe);
   } catch (e) { /* Titel ist Schmuck: Fehler hier stören den Rest nicht */ }
 }
 
@@ -2084,7 +2394,7 @@ async function zip(eintraege, komprimieren) {
 /* ------------------------------------------------------------------ GoodNotes-Datei bauen */
 async function vorschaubild(striche) {
   const c = document.createElement("canvas");
-  zeichneSeite(c, striche, 386 / Math.min(window.devicePixelRatio || 1, 3));
+  zeichneSeite(c, striche, 386, [], { ...einst, format: 1 }, 1);
   const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
@@ -2361,7 +2671,7 @@ function heftZeigen() {
   $("heftbox").hidden = !heft; $("namebox").hidden = heft;
   $("heftzeile").hidden = !HEFT.h;
   if (HEFT.h) $("heftstand").textContent = HEFT.stand();
-  $("speichern").textContent = heft ? "Ins Heft speichern" : "Für GoodNotes speichern";
+  $("speichern").textContent = heft ? "Ins Heft speichern" : "GoodNotes";
 }
 
 /* ------------------------------------------------------------------ Oberfläche */
@@ -2374,15 +2684,21 @@ function dateiname() {
   return basis.replace(/[\/\\:*?"<>|]/g, "").slice(0, 80) || "Handschrift";
 }
 let einst = { ...STANDARD };
-function einstellungenLaden() {
-  try {
-    const e = JSON.parse(localStorage.getItem("handschrift-einstellungen") || "{}");
-    for (const k of Object.keys(STANDARD)) if (Number.isInteger(e[k])) einst[k] = e[k];
-  } catch {}
+function einstUebernehmen(e) {   // gespeicherte Einstellungen, auch aus älteren Versionen (ordnung 1–5 → Stil und Regler)
+  if (!e || typeof e !== "object") return;
+  if (e.unruhe === undefined && Number.isInteger(e.ordnung)) e = { ...e, unruhe: e.ordnung * 20 - 10, stil: e.ordnung <= 2 ? 1 : e.ordnung === 5 ? 3 : 2 };
+  for (const k of Object.keys(STANDARD)) if (Number.isInteger(e[k]) && (k === "unruhe" ? e[k] >= 0 && e[k] <= 100 : document.querySelector(`input[name="${k}"][value="${e[k]}"]`))) einst[k] = e[k];
+}
+function einstZeigen() {
   for (const k of Object.keys(STANDARD)) {
+    if (k === "unruhe") { $("unruhe").value = einst.unruhe; continue; }
     const r = document.querySelector(`input[name="${k}"][value="${einst[k]}"]`);
-    if (r) r.checked = true; else einst[k] = STANDARD[k];
+    if (r) r.checked = true;
   }
+}
+function einstellungenLaden() {
+  try { einstUebernehmen(JSON.parse(localStorage.getItem("handschrift-einstellungen") || "{}")); } catch {}
+  einstZeigen();
 }
 function einstellungenMerken() { try { localStorage.setItem("handschrift-einstellungen", JSON.stringify(einst)); } catch {} }
 function merken() { try { localStorage.setItem("handschrift-text", textFeld.value); } catch {} }
@@ -2402,43 +2718,50 @@ function zeigeFormelfehler(e) {
 }
 function aktualisieren() {
   const text = textFeld.value;
-  let fehlt;
-  try { fehlt = fehlendeZeichen(datumWert() ? text + "\n" + datumWert() : text); zeigeFormelfehler(null); }
-  catch (e) {
-    if (!(e instanceof FormelFehler)) throw e;
-    zeigeFormelfehler(e); $("fehlt").hidden = true; $("hinweise").hidden = true;
-    satz = null; $("speichern").disabled = true; zeigeZahlen(0, 0); return;
-  }
-  $("fehlt").hidden = fehlt.length === 0;
-  const liste = $("fehlende"); liste.textContent = "";
-  for (const c of fehlt) { const e = document.createElement("code"); e.textContent = c; liste.append(e); }
   $("variante").textContent = `Variante ${seed}`;
-  if (fehlt.length) { satz = null; $("speichern").disabled = true; zeigeZahlen(0, 0); return; }
-  try { satz = HEFT.aktiv() ? setze(text, seed, { ...einst, papier: HEFT.papierNr() }, datumWert(), neuWuerfeln, null, HEFT.linie())
-                             : setze(text, seed, einst, datumWert(), neuWuerfeln); }
-  catch (e) {
-    if (!(e instanceof FormelFehler)) throw e;
-    zeigeFormelfehler(e); satz = null; $("speichern").disabled = true; zeigeZahlen(0, 0); return;
+  try {
+    satz = HEFT.aktiv() ? setze(text, seed, einstJetzt(), datumWert(), neuWuerfeln, null, HEFT.linie())
+                        : setze(text, seed, einst, datumWert(), neuWuerfeln);
+    zeigeFormelfehler(null);
+  } catch (e) {
+    satz = null; exportSperren(true); zeigeZahlen(0, 0); $("textguete").hidden = $("fehlt").hidden = $("hinweise").hidden = true;
+    const l = $("laden"), formel = e instanceof FormelFehler;   // beim Start noch keine Seite da: sagen, warum rechts nichts steht
+    if (l) l.textContent = formel ? "In deinem Text steckt eine Formel, die ich nicht lesen kann. Unter „Schreiben“ steht, welche." : `Der Text ließ sich nicht setzen (${e?.message || e}).`;
+    if (!formel) throw e;
+    zeigeFormelfehler(e); return;
   }
+  const weg = satz.weg.filter(c => !/[\p{M}\p{Emoji_Modifier}]/u.test(c));
+  $("fehlt").hidden = weg.length === 0;
+  $("fehlende").replaceChildren(...weg.slice(0, 24).map(c => { const e = document.createElement("code"); e.textContent = c; return e; }));
   $("hinweise").hidden = !satz.hinweise.length;
   $("hinweise").textContent = satz.hinweise.join(" ");
-  $("speichern").disabled = !satz.woerter.length;
+  exportSperren(!satz.woerter.length);
   zeigeZahlen(satz.woerter.length, satz.seiten);
-  const papierListe = D.papiere[PAPIER(einst.papier)].vorlagen, max = papierListe[papierListe.length - 1].seiten.length;
-  if (HEFT.aktiv()) { if ($("meldung").dataset.art !== "gut") $("meldung").textContent = ""; }
-  else if (satz.seiten > max) {
-    $("meldung").textContent = `Der Text braucht ${satz.seiten} Seiten, gespeichert werden können höchstens ${max}. Kürze ihn etwas.`;
-    $("speichern").disabled = true;
-  } else if ($("meldung").dataset.art !== "gut") { $("meldung").textContent = ""; }
+  textGueteZeigen();
+  if ($("meldung").dataset.art !== "gut") $("meldung").textContent = "";
   zeichneVorschau();
 }
 
+function exportSperren(zu) { $("speichern").disabled = zu; $("alspdf").disabled = $("alspng").disabled = zu || HEFT.aktiv(); }
+/* Seiten erst zeichnen, wenn sie fast zu sehen sind, und weit entfernte wieder freigeben: das iPad begrenzt den Bildspeicher */
+const seitenWache = new IntersectionObserver(l => {
+  for (const { target: c, isIntersecting } of l) {
+    if (isIntersecting) { c.dataset.nah = "1"; seiteMalen(c); }
+    else { delete c.dataset.nah; if (c.width > 1) { c.width = c.height = 1; c.dataset.neu = "1"; } }
+  }
+}, { rootMargin: "900px 0px" });
+function seiteMalen(c) {
+  const i = Number(c.dataset.seite);
+  if (!satz || !c.dataset.nah || !c.dataset.neu || i >= satz.seiten) return;
+  delete c.dataset.neu;
+  zeichneSeite(c, satz.striche[i], c.clientWidth || Number(c.dataset.breite), HEFT.aktiv() ? HEFT.alteStriche(i) : []);
+}
 function zeichneVorschau() {
   const ziel = $("seiten");
   if (!satz) return;
   const breite = Math.max(280, ziel.clientWidth || 600);
   const vorhanden = [...ziel.querySelectorAll("figure")];
-  vorhanden.slice(satz.seiten).forEach(f => f.remove());
+  vorhanden.slice(satz.seiten).forEach(f => { seitenWache.unobserve(f.querySelector("canvas")); f.remove(); });
   $("laden")?.remove();
   for (let i = 0; i < satz.seiten; i++) {
     let fig = vorhanden[i];
@@ -2452,7 +2775,10 @@ function zeichneVorschau() {
     const c = fig.querySelector("canvas");
     c.setAttribute("aria-label", `Seite ${i + 1} in deiner Handschrift`);
     c.dataset.seite = i;
-    zeichneSeite(c, satz.striche[i], breite, HEFT.aktiv() ? HEFT.alteStriche(i) : []);
+    const S = seitenMass(einstJetzt());
+    c.style.aspectRatio = `${S.breite} / ${S.hoehe}`; c.dataset.breite = breite; c.dataset.neu = "1";
+    if (!vorhanden[i]) { if (i < 2) c.dataset.nah = "1"; seitenWache.observe(c); }
+    seiteMalen(c);
     fig.querySelector("figcaption").textContent = HEFT.aktiv() ? HEFT.seitenText(i) : `Seite ${i + 1} von ${satz.seiten}`;
   }
 }
@@ -2460,7 +2786,7 @@ function zeichneVorschau() {
 let neuWuerfeln = {};
 function wortAntippen(ev, c) {   // Stelle auf der Seite → Wort darunter → nur dieses neu würfeln
   if (!satz) return;
-  const r = c.getBoundingClientRect(), L = D.layout, K = D.karo, seite = Number(c.dataset.seite);
+  const r = c.getBoundingClientRect(), L = seitenMass(einstJetzt()), K = D.karo, seite = Number(c.dataset.seite);
   const x = (ev.clientX - r.left) / r.width * L.breite, y = (ev.clientY - r.top) / r.height * L.hoehe;
   let bester = null, abstand = Infinity;
   for (const w of satz.woerter) {
@@ -2575,19 +2901,74 @@ $("datumText").addEventListener("input", () => {
 $("einstellungen").addEventListener("change", e => {
   if (!(e.target instanceof HTMLInputElement) || e.target.type !== "radio") return;
   einst[e.target.name] = Number(e.target.value);
+  if (e.target.name === "stil") { einst.unruhe = STILE[einst.stil].unruhe; $("unruhe").value = einst.unruhe; }   // Voreinstellung setzt den Regler
   vorMerken(); $("meldung").dataset.art = ""; aktualisieren();
+});
+$("unruhe").addEventListener("input", () => {   // Regler: Vorschau läuft mit
+  einst.unruhe = Number($("unruhe").value);
+  clearTimeout(warte); warte = setTimeout(() => { vorMerken(); $("meldung").dataset.art = ""; aktualisieren(); }, 60);
 });
 $("wuerfeln").addEventListener("click", () => {
   seed = 1 + Math.floor(Math.random() * 9999); neuWuerfeln = {}; wurfMerken();
   $("meldung").dataset.art = ""; aktualisieren();
 });
+/* ---------- PDF und Bild: bauen, dann teilen (iPad: Teilen-Menü) oder speichern */
+const dicht = new Intl.NumberFormat("de-DE");
+async function dateienTeilen(dateien, meldung) {
+  // Auf iPad und iPhone das Teilen-Menü, am Rechner und in Claude ein normales Speichern
+  if (!window.claude && navigator.canShare?.({ files: dateien }) && matchMedia("(pointer: coarse)").matches) {
+    try { await navigator.share({ files: dateien }); meldung.textContent = "Geteilt."; return; }
+    catch (e) {
+      if (e.name === "AbortError") { meldung.textContent = "Teilen abgebrochen."; return; }
+      if (e.name === "NotAllowedError") {   // Safari erlaubt das Menü nur kurz nach einem Tippen
+        const b = document.createElement("button"); b.type = "button"; b.textContent = "Jetzt teilen";
+        b.addEventListener("click", () => dateienTeilen(dateien, meldung)); meldung.replaceChildren("Die Datei ist fertig. ", b); return;
+      }
+    }
+  }
+  if (dateien.length === 1) await dateiAnbieten(dateien[0].name, dateien[0]);
+  else await dateiAnbieten(`${dateiname()}.zip`, new Blob([await zip(await Promise.all(dateien.map(async f => ({ name: f.name, daten: new Uint8Array(await f.arrayBuffer()) }))), false)], { type: "application/zip" }));
+  meldung.textContent = `Gespeichert: ${dateien.length === 1 ? dateien[0].name : `${dateiname()}.zip mit ${dateien.length} Bildern`}.`;
+}
+async function pdfDatei(s, e) {
+  const { pdfBauen } = await import("./ausgabe.js"), S = seitenMass(e), farbe = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  return pdfBauen(s.striche.slice(0, s.seiten).map(q => q || []), { breite: S.breite, hoehe: S.hoehe, punkt: e.format === 2 ? 595.276 / S.breite : 6 / 11, rgb: stiftRgb(e),
+    linien: papierLinien(e).map(([a, b, c, d, art]) => [a, b, c, d, farbe(PAPIERFARBE[art])]) });
+}
+async function pngDateien(s, e) {   // 300 dpi auf A4
+  const out = [];
+  for (let i = 0; i < s.seiten; i++) {
+    const c = document.createElement("canvas");
+    zeichneSeite(c, s.striche[i] || [], 2480, [], e, 1);
+    const blob = await new Promise(ok => c.toBlob(ok, "image/png"));
+    c.width = c.height = 1;
+    if (!blob) throw new Error("Das Bild ist zu groß für diesen Browser. Nimm das PDF.");
+    out.push(new File([blob], `${dateiname()}${s.seiten > 1 ? ` ${i + 1}` : ""}.png`, { type: "image/png" }));
+  }
+  return out;
+}
+for (const [id, art] of [["alspdf", "PDF"], ["alspng", "Bild"]]) $(id).addEventListener("click", async () => {
+  if (!satz) return;
+  const m = $("meldung"), s = satz, e = einstJetzt();
+  m.dataset.art = "gut"; m.className = "meldung gut"; m.textContent = `${art} wird gebaut …`; $(id).disabled = true;
+  try {
+    await new Promise(r => setTimeout(r, 20));
+    await dateienTeilen(art === "PDF" ? [new File([await pdfDatei(s, e)], `${dateiname()}.pdf`, { type: "application/pdf" })] : await pngDateien(s, e), m);
+  } catch (f) { m.className = "meldung"; m.textContent = fehlerText(f, "Die Datei konnte nicht gebaut werden."); }
+  finally { $(id).disabled = !satz; }
+});
+/* GoodNotes-Vorlagen gibt es nur im Heftformat, kariert oder liniert: dafür noch einmal setzen, wenn die Vorschau anders ist */
+function satzFuerGoodnotes() {
+  if (einst.format !== 2 && einst.papier !== 3 && !einst.randlinie) return satz;
+  return setze(textFeld.value, seed, { ...einst, format: 1, papier: einst.papier === 3 ? 1 : einst.papier, randlinie: 0 }, datumWert(), neuWuerfeln);
+}
 $("speichern").addEventListener("click", async () => {
   if (!satz) return;
   const knopf = $("speichern"), meldung = $("meldung");
   knopf.disabled = true; meldung.dataset.art = ""; meldung.textContent = "Datei wird gebaut …";
   try {
     const name = HEFT.aktiv() ? HEFT.h.name : dateiname();
-    const gn = HEFT.aktiv() ? await HEFT.dateiBauen(satz) : await goodnotesDatei(satz);
+    const gn = HEFT.aktiv() ? await HEFT.dateiBauen(satz) : await goodnotesDatei(satzFuerGoodnotes());
     const huelle = await zip([{ name: `${name}.goodnotes`, daten: gn }], false);
     await dateiAnbieten(`${name}.zip`, new Blob([huelle]));
     meldung.dataset.art = "gut"; meldung.className = "meldung gut";
@@ -3579,9 +3960,9 @@ async function blattSpeichern() {
    Vorschau rechts daneben und braucht keinen eigenen Reiter. */
 // Als normale Website (nicht in Claude eingebettet) gibt es keine Claude-Knöpfe: dort bräuchte es einen API-Schlüssel.
 const OHNE_CLAUDE = window.top === window && !window.claude;
-const REITER = { text: [["text", "Schreiben"], ["claude", "Claude"], ["einst", "Einstellungen"], ["vorschau", "Vorschau"]],
-                 blatt: [["blatt", "Blatt"], ["claude", "Claude"]] };
-const ansicht = { modus: "text", tab: { text: "text", blatt: "blatt" } };
+const REITER = { text: [["text", "Schreiben"], ["claude", "Claude"], ["einst", "Aussehen"], ["vorschau", "Vorschau"]],
+                 blatt: [["blatt", "Blatt"], ["claude", "Claude"]], schrift: [["schrift", "Meine Schrift"]] };
+const ansicht = { modus: "text", tab: { text: "text", blatt: "blatt", schrift: "schrift" } };
 const breit = matchMedia("(min-width: 900px)");
 function ansichtZeigen() {
   const m = ansicht.modus;
@@ -3610,12 +3991,13 @@ function reiterWaehlen(k, ohneMerken) {
 breit.addEventListener("change", ansichtZeigen);
 ansichtZeigen();   // gleich beim Laden, nicht erst wenn die Schrift da ist
 function modusSetzen(m, ohneMerken) {
-  ansicht.modus = m === "blatt" ? "blatt" : "text";
+  ansicht.modus = REITER[m] ? m : "text";
   const blatt = ansicht.modus === "blatt";
   const r = document.querySelector(`input[name="modus"][value="${ansicht.modus}"]`); if (r) r.checked = true;
   $(blatt ? "claudeplatz-blatt" : "claudeplatz-text").append($("kontextbox"), $("antwortbox"));   // gelten für beide Modi
   if (!blatt) $("blatteditor").hidden = true;
   ansichtZeigen();
+  if (ansicht.modus === "schrift") schriftSeiteZeigen(); else $("zeichenblech").hidden = true;
   if (blatt) pdfjsHolen().catch(e => { $("blattmeldung").textContent = e.message; });
   if (!ohneMerken) vorMerken();
 }
@@ -3634,8 +4016,7 @@ function vorSammeln() {
 }
 function vorAnwenden(v) {
   if (!v || typeof v !== "object") return;
-  for (const k of Object.keys(STANDARD)) if (Number.isInteger(v.einst?.[k]) && document.querySelector(`input[name="${k}"][value="${v.einst[k]}"]`)) einst[k] = v.einst[k];
-  for (const k of Object.keys(STANDARD)) { const r = document.querySelector(`input[name="${k}"][value="${einst[k]}"]`); if (r) r.checked = true; }
+  einstUebernehmen(v.einst); einstZeigen();
   for (const k in ANTWORT_STANDARD) if ([1, 2, 3].includes(v.antworten?.[k])) antwortEinst[k] = v.antworten[k];
   antwortZeigen();
   if (typeof v.datum === "boolean") $("datumAn").checked = v.datum;
@@ -3973,7 +4354,6 @@ function fehlerText(e, sonst) { return e?.code === "declined" ? "Speichern abgeb
 function einrichtenZeigen(zurueck = false) {
   document.body.dataset.einrichten = "1";
   $("einrichten").hidden = false;
-  $("einzurueck").hidden = !zurueck;
   bogenknoepfeZeigen();
   bogenstandZeigen();
   window.scrollTo(0, 0);
@@ -4187,45 +4567,294 @@ $("schriftbauen").addEventListener("click", async () => {
   finally { k.disabled = false; }
 });
 function schriftUebernehmen(schrift) {
-  if (gestartet) { location.reload(); return; }   // Schrift gewechselt: frisch starten, damit nichts Altes hängen bleibt
-  D = { ...GRUND, ...schrift };
-  einrichtenVerbergen();
-  appStarten();
+  SCHRIFT.basis = schrift; einrichtenVerbergen(); willkommenZu(); schriftGeaendert(); modusSetzen("text");
 }
 async function schriftSichern(meldung) {
   try {
-    const s = EIN.fertig ?? await arbeitLaden("schrift");
-    if (!s) throw new Error("Es gibt noch keine Schrift zum Sichern.");
-    await dateiAnbieten("Meine Handschrift.json", new Blob([JSON.stringify(s)], { type: "application/json" }));
-    meldung.textContent = "Gesichert: Meine Handschrift.json. Auf einem anderen Gerät unter „Schon eine Schrift gesichert?“ laden.";
-  } catch (e) { meldung.textContent = fehlerText(e, "Die Datei konnte nicht gespeichert werden."); }
+    const daten = { art: "handschrift-sicherung", version: 2, erstellt: heute(), schrift: EIN.fertig ?? (SCHRIFT.basis ? Object.fromEntries(SCHRIFT_TEILE.filter(k => k in SCHRIFT.basis).map(k => [k, SCHRIFT.basis[k]])) : null), profil: SCHRIFT.profil };
+    if (!daten.schrift && !Object.keys(SCHRIFT.profil?.zeichen || {}).length) throw new Error("Es gibt noch nichts zu sichern. Schreib zuerst ein paar Zeichen.");
+    await dateienTeilen([new File([JSON.stringify(daten)], "Meine Handschrift.json", { type: "application/json" })], meldung);
+  } catch (e) { meldung.textContent = fehlerText(e, "Die Sicherung konnte nicht gespeichert werden."); }
+}
+async function sicherungLaden(f, meldung) {
+  try {
+    const { schrift, profil } = SCH.sicherungLesen(await f.text());
+    const hier = Object.keys(SCHRIFT.profil?.zeichen || {}).length || (ALLE && SCHRIFT.basis);
+    if (hier && !await frage("Die Sicherung ersetzt die Schrift, die gerade auf diesem Gerät liegt.", "Ersetzen")) return;
+    if (ALLE) { SCHRIFT.basis = schrift; await arbeitSichern("schrift", schrift ? Object.fromEntries(SCHRIFT_TEILE.filter(k => k in schrift).map(k => [k, schrift[k]])) : null); }
+    SCHRIFT.profil = profil;
+    if (!await arbeitSichern("profil", profil)) meldung.textContent = "Geladen, aber nur bis zum Schließen der Seite: Dieser Browser speichert nichts (privates Surfen?).";
+    else meldung.textContent = "Sicherung geladen.";
+    willkommenZu(); schriftGeaendert(); modusSetzen("schrift");
+  } catch (e) { meldung.textContent = e?.message || "Die Datei konnte nicht gelesen werden."; }
+}
+function frage(text, ja) {
+  return new Promise(ok => {
+    const d = $("frage"); $("fragetext").textContent = text; $("frageja").textContent = ja;
+    d.onclose = () => ok(d.returnValue === "ja"); $("frageja").onclick = () => d.close("ja"); $("fragenein").onclick = () => d.close("nein");
+    d.returnValue = "nein"; d.showModal();
+  });
 }
 $("loslegen").addEventListener("click", () => schriftUebernehmen(EIN.fertig));
 $("fertigsichern").addEventListener("click", () => schriftSichern($("fertigmeldung")));
 $("schriftsichern").addEventListener("click", () => schriftSichern($("schriftmeldung")));
-$("schriftneu").addEventListener("click", () => einrichtenZeigen(true));
-$("einzurueck").addEventListener("click", einrichtenVerbergen);
-$("schriftdatei").addEventListener("change", async ev => {
-  const f = ev.target.files[0];
-  ev.target.value = "";
-  if (!f) return;
-  try {
-    const roh = JSON.parse(await f.text());
-    if (!roh?.glyphen || !roh?.werte || !roh?.mathe) throw 0;
-    const s = Object.fromEntries(SCHRIFT_TEILE.filter(k => k in roh).map(k => [k, roh[k]]));   // nur Schriftteile übernehmen
-    if (!(await arbeitSichern("schrift", s))) $("lademeldung").textContent = "Gespeichert nur bis zum Neuladen (privates Surfen?).";
-    EIN.fertig = s;
-    schriftUebernehmen(s);
-  } catch { $("lademeldung").textContent = "Das ist keine Sicherungsdatei einer Handschrift."; }
+$("schriftneu").addEventListener("click", () => einrichtenZeigen());
+$("einzurueck").addEventListener("click", () => { einrichtenVerbergen(); if (!gestartet) willkommenZeigen(); });
+$("schriftladen").addEventListener("click", () => $("schriftdatei").click());
+for (const [id, m] of [["schriftdatei", "schriftmeldung"], ["willdatei", "willmeldung"]]) $(id).addEventListener("change", ev => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (f) sicherungLaden(f, $(m));
 });
+/* ================================================================== Meine Schrift: Güte, Zeichen, Schreibfläche */
+function willkommenZeigen() { document.body.dataset.willkommen = "1"; $("willkommen").hidden = false; }
+function willkommenZu() { delete document.body.dataset.willkommen; $("willkommen").hidden = true; }
+$("willschnell").addEventListener("click", () => schreibenStarten("schnell"));
+$("willvoll").addEventListener("click", () => schreibenStarten("voll"));
+$("willprobe").addEventListener("click", () => { merkerSetzen("probiert", true); willkommenZu(); appStarten(); });
+$("willbogen").addEventListener("click", () => { willkommenZu(); einrichtenZeigen(); });
+/** Nach jeder Änderung an der Schrift: neu bauen und alles Sichtbare auffrischen */
+function schriftGeaendert() {
+  schriftBauenAus();
+  if (!gestartet) { appStarten(); return; }
+  zeichneTitel(); $("spick").replaceChildren(); aktualisieren();
+  if (ansicht.modus === "schrift") schriftSeiteZeigen();
+}
+let profilGewarnt = false;
+async function profilSichern() {
+  const gut = await arbeitSichern("profil", SCHRIFT.profil);
+  if (gut && !merkerLesen("dauerhaft")) { merkerSetzen("dauerhaft", true); navigator.storage?.persist?.().catch(() => {}); }   // Browser bitten, nichts wegzuräumen
+  if (!gut && !profilGewarnt) { profilGewarnt = true; $("schreibhinweis").textContent = "Achtung: Dieser Browser speichert nichts (privates Surfen?). Sichere deine Schrift am Ende als Datei."; }
+}
+const PROBESATZ = "Zwei Boxer jagen Eva quer durch Sylt.";
+/** Ein Zeichen aus der Schrift in eine kleine Leinwand mit Grundlinie zeichnen */
+function kachelMalen(c, striche, breitePx, hoehePx) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), K = D.karo, xh = D.werte.x_hoehe * K, g = c.getContext("2d");
+  c.width = breitePx * dpr; c.height = hoehePx * dpr;
+  const [x0, , x1] = rahmen(striche), f = Math.min(hoehePx / (3 * xh), (breitePx - 12) / Math.max(x1 - x0, 1)), y = hoehePx * 0.7;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.strokeStyle = "#c5d0ea"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(breitePx, y + 0.5); g.stroke();
+  g.translate(breitePx / 2 - (x0 + x1) / 2 * f, y); g.scale(f, f);
+  zeichneTinte(g, striche, [27, 35, 48], 0.6);
+}
+const glyphStriche = g => g.s.map(([sx, sy, k, d]) => ({ sx, sy, k, d, w: D.stift }));
+function schriftSeiteZeigen() {
+  if (!D) return;
+  const p = SCHRIFT.profil, eigener = textFeld.value.trim() && textFeld.value !== BEISPIEL, text = eigener ? textFeld.value : "", { prozent, vorschlaege } = ERS.guete(text, D);
+  // Beispielsatz auf Karo, so groß wie es in die Breite passt
+  const c = $("schriftprobe"), breite = c.parentElement.clientWidth || 600, K = D.karo;
+  try {
+    const s = setze(PROBESATZ, 11, { ...STANDARD, stil: einst.stil, unruhe: einst.unruhe, zeilenlage: 0 }).striche[0], [x0, y0, x1, y1] = rahmen(s), dpr = Math.min(window.devicePixelRatio || 1, 2), f = breite / (x1 - x0 + 1.6 * K), h = Math.round((y1 - y0 + 1.1 * K) * f);
+    c.width = breite * dpr; c.height = h * dpr; const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.strokeStyle = PAPIERFARBE.karo; g.lineWidth = 1; g.beginPath(); const ox = 0.8 * K - x0, oy = 0.55 * K - y0;
+    for (let v = ((D.karo_versatz + ox) % K) * f; v < breite; v += K * f) { g.moveTo(v, 0); g.lineTo(v, h); }
+    for (let v = ((D.karo_versatz + oy) % K) * f; v < h; v += K * f) { g.moveTo(0, v); g.lineTo(breite, v); }
+    g.stroke(); g.scale(f, f); g.translate(ox, oy); zeichneTinte(g, s, stiftRgb(einst), 0.5);
+  } catch { /* nur Schmuck */ }
+  $("guetetext").textContent = prozent >= 95 ? (eigener ? "Dein Text besteht ganz aus deinen Zeichen" : "Deine Schrift ist vollständig") : prozent === 0 ? "Noch keine eigene Schrift" : `${prozent} % echt ${eigener ? "in deinem Text" : "bei einem normalen Text"}`;
+  $("guetebalken").firstElementChild.style.width = `${prozent}%`; $("guetebalken").setAttribute("aria-label", `${prozent} Prozent`);
+  $("gueteinfo").textContent = prozent >= 95 ? "Jedes häufige Zeichen hast du mehrfach geschrieben. Weitere Proben machen die Schrift noch abwechslungsreicher."
+    : prozent === 0 ? "Bis du selbst schreibst, siehst du die Ersatzschrift der App." : "Was du noch nicht geschrieben hast, leitet die App aus deinen Zeichen ab oder nimmt es aus einer Ersatzschrift, angepasst an Neigung und Größe. Je weniger Proben, desto weniger echt wirkt es.";
+  $("vorschlagbox").hidden = !vorschlaege.length || prozent >= 95;
+  $("vorschlagtitel").textContent = eigener ? "Diese Zeichen bringen deinem Text am meisten" : "Diese Zeichen bringen am meisten";
+  $("vorschlagliste").replaceChildren(...vorschlaege.map(v => { const b = knopf(v.z, () => schreibenStarten([v.z])); b.className = "zk"; b.setAttribute("aria-label", `${v.z} schreiben`); return b; }),
+    ...(vorschlaege.length > 1 ? [Object.assign(knopf(`Alle ${vorschlaege.length} schreiben`, () => schreibenStarten(vorschlaege.map(v => v.z))), { className: "haupt" })] : []));
+  const gross = SCH.grosseZeichen(p);
+  $("grossbox").hidden = !gross.length;
+  $("grosstext").textContent = `${gross.join(" ")}: Auf der früheren, großen Schreibfläche geschrieben. So groß schreibt man anders als im Heft. Die Schreibfläche hat jetzt Karopapier in Heftgröße.`;
+  // Wege
+  const texte = { schnell: ["Schnellstart", "Jeden Kleinbuchstaben einmal, 2 bis 3 Minuten."], voll: ["Alle Zeichen", "Dazu Großbuchstaben, Ziffern und Satzzeichen, alles dreimal. Etwa 20 Minuten, Pause jederzeit."], paare: ["Buchstabenpaare", "Freiwillig: ch, sch, en, st und andere am Stück. Dann verbindet die App wie du."] };
+  const naechster = ["schnell", "voll", "paare"].find(m => SCH.aufgaben(m, p, SCHRIFT.basis).length);
+  $("wege").replaceChildren(...Object.entries(texte).map(([m, [name, info]]) => {
+    const { fertig, ganz } = SCH.fortschritt(m, p, SCHRIFT.basis), b = knopf("", () => schreibenStarten(m)), el = (n, tx, k) => { const e = document.createElement(n); e.textContent = tx; if (k) e.className = k; return e; };
+    b.className = "weg" + (m === naechster ? " haupt" : "");
+    b.append(el("b", name), el("small", info), el("small", fertig === ganz ? "Fertig. Antippen für weitere Proben." : fertig ? `${fertig} von ${ganz}, hier weitermachen` : `${ganz} Proben`, "stand"));
+    return b;
+  }));
+  $("kachelgruppen").replaceChildren(...SCH.GRUPPEN.map(([name, zs]) => {
+    const d = document.createElement("div"), h = document.createElement("h3"), r = document.createElement("div");
+    d.className = "zeichengruppe"; h.textContent = name; r.className = "kacheln";
+    for (const z of zs) {
+      const b = knopf("", () => zeichenBlech(z)), cv = document.createElement("canvas"), s = document.createElement("span"), n = SCH.anzahl(z, p, SCHRIFT.basis), em = document.createElement("em");
+      const g = D.glyphen[z]?.[0], st = g ? glyphStriche(g) : [];
+      b.className = "kachel" + (n ? "" : " fremd"); s.textContent = z; em.textContent = n ? `${n}×` : "";
+      b.setAttribute("aria-label", `${z}: ${n ? `${n} eigene Proben` : "noch nicht von dir"}`);
+      if (st.length) kachelMalen(cv, st, 66, 50);
+      b.append(cv, s, em); r.append(b);
+    }
+    d.append(h, r); return d;
+  }));
+  const nEigen = Object.keys(p?.zeichen || {}).length;
+  $("schriftstand").textContent = [SCHRIFT.basis?.gebaut && `aus Probenbögen vom ${SCHRIFT.basis.gebaut}`, nEigen && `${nEigen} Zeichen in der App geschrieben`].filter(Boolean).join(", ");
+  $("schriftweg").hidden = !nEigen && !p?.aus?.length;
+}
+const knopf = (text, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", fn); return b; };
+$("grossneu").addEventListener("click", () => schreibenStarten(SCH.grosseZeichen(SCHRIFT.profil)));
+$("grossweg").addEventListener("click", async () => {   // nur weglassen, nicht löschen: in „Deine Zeichen“ wieder einschaltbar
+  for (const vs of Object.values(SCHRIFT.profil.zeichen)) for (const v of vs) if (!v.k) v.aus = true;
+  schriftGeaendert(); await profilSichern(); $("schriftmeldung").textContent = "Weggelassen. Unter „Deine Zeichen“ kannst du sie wieder einschalten.";
+});
+$("schriftweg").addEventListener("click", async () => {
+  if (!await frage("Alle Zeichen löschen, die du in der App geschrieben hast? Das geht nur mit einer Sicherung rückgängig." + (SCHRIFT.basis ? " Die Schrift aus den Probenbögen bleibt." : ""), "Löschen")) return;
+  SCHRIFT.profil = null; await arbeitSichern("profil", null); schriftGeaendert(); $("schriftmeldung").textContent = "Gelöscht.";
+});
+/** Hinweis unter dem Text: wie viel davon ist wirklich eigene Schrift? */
+function textGueteZeigen() {
+  const { prozent, vorschlaege } = ERS.guete(textFeld.value, D), z = vorschlaege.map(v => v.z);
+  $("textguete").hidden = prozent >= 95 || !z.length || !textFeld.value.trim();
+  $("textguetetext").textContent = prozent ? `${prozent} % eigene Schrift in diesem Text.` : "Das ist noch die Ersatzschrift.";
+  $("textguetebtn").textContent = `${z.join(" ")} schreiben`; $("textguetebtn").onclick = () => schreibenStarten(z);
+}
+
+/* ---------- Ein Zeichen: Proben ansehen, weglassen, neu schreiben */
+let blechZeichen = null;
+function zeichenBlech(z) {
+  blechZeichen = z;
+  const p = SCHRIFT.profil ??= SCH.leeresProfil(), basis = SCHRIFT.basis?.glyphen?.[z] || [], eigene = p.zeichen[z] || [];
+  $("zeichenblechname").textContent = `${z}  ${SCH.zeichenName(z)}`;
+  const woher = D.herkunft[z];
+  $("zeichenblechinfo").textContent = basis.length + eigene.length ? "Eine Probe antippen lässt sie weg oder nimmt sie wieder dazu."
+    : woher === "abgeleitet" ? "Noch nicht geschrieben. Die App leitet es gerade aus deinen anderen Zeichen ab." : "Noch nicht geschrieben. Gerade kommt es aus der Ersatzschrift.";
+  const xh = D.werte.x_hoehe * D.karo;
+  const kachel = (st, aus, um, name) => { const b = knopf("", um), c = document.createElement("canvas"); b.setAttribute("aria-pressed", String(!!aus)); b.setAttribute("aria-label", name + (aus ? ", weggelassen" : "")); b.append(c); kachelMalen(c, st, 92, 92); return b; };
+  const fertig = async () => { schriftGeaendert(); zeichenBlech(z); await profilSichern(); };
+  $("probenreihe").replaceChildren(
+    ...basis.map((g, i) => { const id = `${z} ${i}`, aus = p.aus.includes(id); return kachel(glyphStriche(g), aus, () => { p.aus = aus ? p.aus.filter(a => a !== id) : [...p.aus, id]; fertig(); }, `Probe ${i + 1}`); }),
+    ...eigene.map((v, i) => kachel(v.s.map(s => ERS.strichAusPunkten(s, { druck: 0.35 })).filter(Boolean).map(([sx, sy, k, d]) => ({ sx: sx * xh, sy: sy * xh, k: k.map(q => q * xh), d, w: D.stift })), v.aus, () => { if (v.aus) delete v.aus; else v.aus = true; fertig(); }, `Probe ${basis.length + i + 1}`)));
+  $("zeichenneu").hidden = !(basis.length + eigene.length);
+  $("zeichendazu").textContent = basis.length + eigene.length ? "Noch eine Probe schreiben" : "Schreiben";
+  $("zeichenblech").hidden = false;
+}
+$("zeichenblechzu").addEventListener("click", () => { $("zeichenblech").hidden = true; });
+$("zeichendazu").addEventListener("click", () => schreibenStarten([blechZeichen]));
+$("zeichenneu").addEventListener("click", () => schreibenStarten([blechZeichen], true));
+
+/* ---------- Schreibfläche: Zeichen für Zeichen, jeder Strich wird sofort gesichert */
+const SB = { flaeche: null, liste: [], i: 0, uhr: null, ersetzen: false, modus: null };
+function schreibenStarten(was, ersetzen = false) {
+  SCHRIFT.profil ??= SCH.leeresProfil();
+  let liste = Array.isArray(was) ? was : SCH.aufgaben(was, SCHRIFT.profil, SCHRIFT.basis);
+  if (!liste.length) liste = SCH.MODI[was].zeichen;   // alles fertig: noch eine Runde
+  SB.modus = Array.isArray(was) ? null : was; SB.ersetzen = ersetzen; SB.i = 0;
+  SB.liste = liste.map(z => ({ z, v: null }));
+  $("zeichenblech").hidden = true; $("schreiben").hidden = false; document.body.style.overflow = "hidden";
+  if (!SB.flaeche) {
+    SB.flaeche = new SCH.Schreibflaeche($("schreibfeld"), {
+      beginn: () => { autoStopp(); if (!SB.warnt) $("schreibhinweis").textContent = ""; },
+      strich: () => { schreibKnoepfe(); entwurfMerken(); autoWeiter(); },
+      stift: () => merkerSetzen("stift", true),
+    }, { stiftGesehen: merkerLesen("stift") });
+    new ResizeObserver(() => { if (!$("schreiben").hidden) SB.flaeche.messen(); }).observe($("schreibfeld"));
+    // Handballen auf den Knöpfen: Finger-Tipper direkt nach dem Schreiben zählen nicht
+    $("schreiben").addEventListener("click", e => { if (e.pointerType === "touch" && performance.now() - SB.flaeche.stiftZeit < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+  const w = SCHRIFT.basis?.werte; SB.flaeche.heft = { x: w?.x_hoehe || 0.23, stift: D ? D.stift / D.karo : 0.053 };
+  SB.flaeche.messen();
+  const e = SCHRIFT.profil.entwurf, stelle = e ? SB.liste.findIndex(a => a.z === e.z) : -1;
+  aufgabeZeigen(Math.max(0, stelle));
+  if (stelle >= 0) { SB.flaeche.setzen(e); schreibKnoepfe(); $("schreibhinweis").textContent = "Hier hast du aufgehört."; }
+}
+const autoStopp = () => { clearTimeout(SB.uhr); $("schreibweiter").classList.remove("laeuft"); };
+function autoWeiter() {
+  autoStopp();
+  if (!$("schreibauto").checked || !SB.flaeche.striche.length) return;
+  const ms = SCH.pauseFuer(SB.liste[SB.i].z, SB.flaeche.striche.length), w = $("schreibweiter");
+  w.style.setProperty("--pause", `${ms}ms`); void w.offsetWidth; w.classList.add("laeuft");
+  SB.uhr = setTimeout(() => zeichenFertig(true), ms);
+}
+function entwurfMerken() { const p = SB.flaeche.probe(); if (p) SCHRIFT.profil.entwurf = { z: SB.liste[SB.i].z, s: p.s }; else delete SCHRIFT.profil.entwurf; profilSichern(); }
+function schreibKnoepfe() {
+  const f = SB.flaeche, vor = SB.i > 0 && SB.liste[SB.i - 1].v;
+  $("schreibrueck").disabled = !f.striche.length && !vor; $("schreibwieder").disabled = !f.zurueck.length;
+  $("schreibleer").disabled = !f.striche.length; $("schreibweiter").disabled = !f.striche.length;
+}
+function aufgabeZeigen(i) {
+  autoStopp(); SB.i = i;
+  const a = SB.liste[i], fertig = SB.liste.filter(q => q.v).length;
+  $("schreibzeichen").textContent = a.z;
+  $("schreibname").textContent = SCH.zeichenName(a.z).replace(/^./, c => c.toUpperCase());
+  $("schreibhinweis").textContent = i === 0 && !fertig ? "Schreib auf die blaue Linie, so klein und so schnell wie in deinem Heft." : "";
+  $("schreibzaehler").textContent = `${Math.min(fertig + 1, SB.liste.length)} von ${SB.liste.length}`;
+  $("schreibbalken").style.width = `${100 * fertig / SB.liste.length}%`;
+  SB.flaeche.leeren();
+  if (a.v) SB.flaeche.setzen(a.v);
+  schreibKnoepfe(); reiheZeigen();
+}
+function reiheZeigen() {   // Fortschritt zum Anfassen: die Reihe füllt sich mit der eigenen Schrift
+  const r = $("schreibreihe");
+  if (r.childElementCount !== SB.liste.length || r.liste !== SB.liste) {
+    r.liste = SB.liste;
+    r.replaceChildren(...SB.liste.map((a, j) => { const b = knopf(a.z, () => { if (SB.flaeche.striche.length && !SB.liste[SB.i].v) zeichenAblegen(); aufgabeZeigen(j); }); b.setAttribute("aria-label", `${a.z}, Probe ${j + 1}`); return b; }));
+  }
+  [...r.children].forEach((b, j) => {
+    const a = SB.liste[j];
+    b.setAttribute("aria-current", String(j === SB.i));
+    if (b.v === a.v) return;
+    b.v = a.v;
+    if (!a.v) { b.textContent = a.z; return; }
+    const c = document.createElement("canvas"); c.width = 96; c.height = 112; b.replaceChildren(c);
+    const g = c.getContext("2d"), xs = a.v.s.flat().map(p => p[0]), w = Math.max(...xs) - Math.min(...xs), e = Math.min(36, 84 / Math.max(w, 0.1));
+    g.translate(48 - (Math.min(...xs) + w / 2) * e, 74); g.fillStyle = "#1b2330";
+    for (const s of a.v.s) SCH.tintenStrich(g, s.map(p => [p[0] * e, p[1] * e, p[2], p[3]]), e * SB.flaeche.heft.stift / SB.flaeche.heft.x, e);
+  });
+  const k = r.children[SB.i]; if (k) r.scrollTo({ left: k.offsetLeft - r.clientWidth / 2 + 24, behavior: "smooth" });
+}
+/** Das Geschriebene als Probe übernehmen; → false, wenn es offensichtlich danebenging */
+function zeichenAblegen() {
+  const a = SB.liste[SB.i], probe = SB.flaeche.probe(); if (!probe) return false;
+  const fehler = SCH.pruefeProbe(a.z, probe);
+  if (fehler) { SB.flaeche.leeren(); entwurfMerken(); schreibKnoepfe(); $("schreibhinweis").textContent = fehler; return false; }
+  const p = SCHRIFT.profil, l = p.zeichen[a.z] ??= [];
+  if (SB.ersetzen) { for (const v of l) v.aus = true; (SCHRIFT.basis?.glyphen?.[a.z] || []).forEach((_, i) => { const id = `${a.z} ${i}`; if (!p.aus.includes(id)) p.aus.push(id); }); SB.ersetzen = false; }
+  const alt = a.v ? l.indexOf(a.v) : -1;
+  for (const v of l) if (!v.k) v.aus = true;   // Heftgröße ersetzt groß Geschriebenes
+  if (alt >= 0) l[alt] = probe; else l.push(probe);
+  a.v = probe; delete p.entwurf; profilSichern();
+  return true;
+}
+function zeichenFertig() {
+  autoStopp();
+  if (!zeichenAblegen()) return;
+  const n = SB.liste.findIndex((a, j) => j > SB.i && !a.v), offen = n >= 0 ? n : SB.liste.findIndex(a => !a.v && !a.spaeter);
+  if (offen >= 0) aufgabeZeigen(offen); else schreibenZu();
+}
+function schreibenZu() {
+  autoStopp();
+  if (SB.flaeche.striche.length && !SB.liste[SB.i].v) { if (!SCH.pruefeProbe(SB.liste[SB.i].z, SB.flaeche.probe())) zeichenAblegen(); }
+  $("schreiben").hidden = true; document.body.style.overflow = "";
+  const etwas = Object.keys(SCHRIFT.profil.zeichen).length;
+  if (!etwas && !gestartet) return;   // nichts geschrieben: zurück zur Begrüßung
+  willkommenZu(); const neu = !gestartet;
+  if (!SB.liste.some(a => a.v) && !neu) return;
+  schriftGeaendert();
+  if (ansicht.modus !== "text" || neu) modusSetzen("schrift");
+  if (SB.liste.some(a => a.v)) window.scrollTo({ top: 0 });
+}
+$("schreibzu").addEventListener("click", schreibenZu);
+$("schreibweiter").addEventListener("click", () => zeichenFertig());
+$("schreibleer").addEventListener("click", () => { autoStopp(); SB.flaeche.leeren(); entwurfMerken(); schreibKnoepfe(); });
+$("schreibspaeter").addEventListener("click", () => {
+  autoStopp(); SB.flaeche.leeren(); entwurfMerken(); SB.liste[SB.i].spaeter = true;
+  const n = SB.liste.findIndex((a, j) => j > SB.i && !a.v); if (n >= 0) aufgabeZeigen(n); else schreibenZu();
+});
+$("schreibrueck").addEventListener("click", () => {
+  autoStopp();
+  if (!SB.flaeche.rueckgaengig() && SB.i > 0 && SB.liste[SB.i - 1].v) {   // nichts mehr da: das vorige Zeichen wieder aufnehmen
+    const a = SB.liste[SB.i - 1], v = a.v, l = SCHRIFT.profil.zeichen[a.z]; l.splice(l.indexOf(v), 1); if (!l.length) delete SCHRIFT.profil.zeichen[a.z];
+    a.v = null; aufgabeZeigen(SB.i - 1); SB.flaeche.setzen(v);
+  }
+  entwurfMerken(); schreibKnoepfe();
+});
+$("schreibwieder").addEventListener("click", () => { autoStopp(); SB.flaeche.wiederholen(); entwurfMerken(); schreibKnoepfe(); });
+$("schreibauto").addEventListener("change", ev => { merkerSetzen("ohneauto", !ev.target.checked); if (!ev.target.checked) autoStopp(); });
+$("schreibauto").checked = !merkerLesen("ohneauto");
+let arbeitVerbindung = null;   // eine Verbindung für alles: Striche sollen sofort gesichert sein
 function arbeitDb() {
-  return new Promise((ok, nein) => {
+  return arbeitVerbindung ??= new Promise((ok, nein) => {
     try {
       const r = indexedDB.open("handschrift-arbeit", 1);
       r.onupgradeneeded = () => r.result.createObjectStore("arbeit");
-      r.onsuccess = () => ok(r.result); r.onerror = () => nein(r.error);
+      r.onsuccess = () => { r.result.onclose = r.result.onversionchange = () => { arbeitVerbindung = null; }; ok(r.result); }; r.onerror = () => nein(r.error);
     } catch (e) { nein(e); }
-  });
+  }).catch(e => { arbeitVerbindung = null; throw e; });
 }
 async function arbeitSichern(schluessel, wert) {
   try {
@@ -4303,25 +4932,41 @@ async function jsonHolen(name) {   // fehlt die Datei, liefern manche Server ein
   try { const r = await fetch(name); return r.ok ? await r.json() : null; } catch { return null; }
 }
 (async () => {
-  D = await jsonHolen("daten.json");
-  if (!D) {
+  try { LB = await import("./lebendig.js"); } catch { $("laden").textContent = "Ein Teil der App fehlt (lebendig.js). Lade die Seite neu."; return; }
+  let vorlage;
+  try { [ERS, SCH, vorlage] = await Promise.all([import("./ersatz.js"), import("./schreiben.js"), jsonHolen("ersatzschrift.json")]); if (!vorlage) throw 0; }
+  catch { $("laden").textContent = "Ein Teil der App fehlt (Ersatzschrift). Lade die Seite neu."; return; }
+  GRUND = await jsonHolen("daten.json");
+  if (GRUND) SCHRIFT.basis = GRUND;
+  else {
     GRUND = await jsonHolen("grund.json");
     if (!GRUND) { $("laden").textContent = "Die Daten konnten nicht geladen werden. Lade die Seite neu."; return; }
     ALLE = true;
-    const eigene = await arbeitLaden("schrift");
-    if (eigene) D = { ...GRUND, ...eigene };
-    else { einrichtenZeigen(); return; }
+    SCHRIFT.basis = await arbeitLaden("schrift");
   }
+  SCHRIFT.vorlage = vorlage;
+  SCHRIFT.profil = SCH.profilPruefen(await arbeitLaden("profil"));
+  schriftBauenAus();
+  $("schriftneu").hidden = !ALLE; $(ALLE ? "alspdf" : "speichern").classList.add("haupt");
+  if (ALLE && !SCHRIFT.basis && !Object.keys(SCHRIFT.profil?.zeichen || {}).length && !merkerLesen("probiert")) { willkommenZeigen(); return; }
   appStarten();
 })();
+if (OHNE_CLAUDE && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost"))
+  fetch("manifest.webmanifest", { method: "HEAD" }).then(r => { if (r.ok) navigator.serviceWorker.register("sw.js"); }).catch(() => {});   // nur auf der Website, nicht in Claude
+/* Schrift im Einsatz (D) = Vorlagen (GRUND) + fertige Schrift (basis: daten.json oder aus GoodNotes-Bögen) + in der App
+   geschriebene Zeichen (profil), Lücken gefüllt von ersatz.js. Basis und Profil werden dabei nie verändert. */
+const SCHRIFT = { basis: null, profil: null, vorlage: null };
+function schriftBauenAus() {
+  let basis = SCHRIFT.basis;
+  if (basis) { basis = { ...basis, glyphen: { ...basis.glyphen } }; for (const z of "ÄÖÜ") if (basis.glyphen[z]) basis.glyphen[z] = LB.punkteSenken(basis.glyphen[z], 0.09 * GRUND.karo); }
+  D = { ...GRUND, gebaut: basis?.gebaut, ...ERS.schriftErgaenzen({ basis, profil: SCHRIFT.profil, vorlage: SCHRIFT.vorlage, karo: GRUND.karo }) };
+  _bS = null;
+}
 let gestartet = false;
 async function appStarten() {
   if (gestartet) return;
   gestartet = true;
-  if (ALLE) {
-    $("schriftbox").hidden = false;
-    $("schriftstand").textContent = `gelernt am ${D.gebaut || "?"}` + (D.mitMathebogen ? "" : ", Formeln mit Ersatz-Zeichen");
-  }
+  if (ALLE && !localStorageLesen(VOR_SCHLUESSEL) && !localStorageLesen("handschrift-einstellungen")) einst = { ...STANDARD, format: 2, schriftgroesse: 3 };   // neu hier: A4, normale Schriftgröße
   textFeld.value = laden() ?? BEISPIEL;
   try { const w = JSON.parse(localStorage.getItem("handschrift-wurf") || "null"); if (w && Number.isInteger(w.seed)) { seed = w.seed; neuWuerfeln = w.neu || {}; } } catch {}
   wurfMerken();
