@@ -1703,7 +1703,7 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
     if (versatz > letzterVersatz) { seite++; zeile = 0; versatz = 0; hoehe.schritt = null; }
     x = L.links; neueDrift(); neueLage();
   };
-  const seiteNochLeer = () => seite > 0 && zeile === 0 && !woerter.some(w => w.seite === seite);
+  const seiteNochLeer = () => seite > 0 && zeile === 0 && !woerter.some(w => w.seite === seite) && !linien.some(([s]) => s === seite);   // auch Graph/Tabelle zählt
   function setzen(w, xLinks) {
     let ziel = grundlinie() + K * z.gauss(W.grundlinie_mittel, W.grundlinie_streuung * u);
     if (drift) ziel += drift * (xLinks - L.links);
@@ -2781,6 +2781,43 @@ function felderFinden(c, s) {
     for (let y = b.y0 + 3; y < b.y1 - 3; y++) for (let x = b.x0 + 3; x < b.x1 - 3; x++) { flaeche++; if (dunkel[y * W + x] && !linie[y * W + x]) tinte++; }
     kaesten.push({ art: "kasten", x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, tinte: flaeche ? tinte / flaeche : 0 });
   }
+  // Ankreuzkästchen: kleine leere Quadrate, deren Kanten nicht weiterlaufen (sonst wäre es Karopapier oder eine Tabelle)
+  const voll = (x0, y0, x1, y1) => {   // Anteil der Schritte entlang der Kante, die im Umkreis von 1 Bildpunkt dunkel sind
+    const waagerecht = y0 === y1, n = waagerecht ? x1 - x0 : y1 - y0;
+    let t = 0;
+    for (let i = 0; i <= n; i++) {
+      const x = waagerecht ? x0 + i : x0, y = waagerecht ? y0 : y0 + i;
+      for (let d = -1; d <= 1; d++) {
+        const xx = waagerecht ? x : x + d, yy = waagerecht ? y + d : y;
+        if (xx >= 0 && yy >= 0 && xx < W && yy < H && dunkel[yy * W + xx]) { t++; break; }
+      }
+    }
+    return t / (n + 1);
+  };
+  const kMin = Math.round(0.011 * W), kMax = Math.round(0.045 * W);
+  for (let y = 0; y < H - kMin; y++) for (let x = 0; x < W;) {
+    if (!dunkel[y * W + x]) { x++; continue; }
+    let e = x;
+    while (e < W && dunkel[y * W + e]) e++;
+    const x0 = x, x1 = e - 1, b = x1 - x0;
+    x = e;
+    if (b < kMin || b > kMax || (y && voll(x0 + 2, y - 2, x1 - 2, y - 2) > 0.3)) continue;   // nur die oberste Bildzeile der Kante
+    for (let h = Math.round(1.25 * b); h >= 0.8 * b; h--) {
+      const y1 = y + h;
+      if (y1 >= H || voll(x0, y1, x1, y1) < 0.95) continue;
+      if (voll(x0, y, x0, y1) < 0.95 || voll(x1, y, x1, y1) < 0.95) break;
+      const a = 7, weiter = [[x0 - a, y + 1, x0 - 3, y + 1], [x1 + 3, y + 1, x1 + a, y + 1], [x0 - a, y1 - 1, x0 - 3, y1 - 1], [x1 + 3, y1 - 1, x1 + a, y1 - 1],
+        [x0 + 1, y - a, x0 + 1, y - 3], [x1 - 1, y - a, x1 - 1, y - 3], [x0 + 1, y1 + 3, x0 + 1, y1 + a], [x1 - 1, y1 + 3, x1 - 1, y1 + a]];
+      const rd = Math.max(5, Math.round(0.18 * b));
+      let tinte = 0, n = 0;
+      for (let yy = y + rd; yy <= y1 - rd; yy++) for (let xx = x0 + rd; xx <= x1 - rd; xx++) { n++; tinte += dunkel[yy * W + xx]; }
+      if (weiter.some(k => voll(...k) > 0.5) || tinte > 0.01 * n) break;
+      const da = kaesten.some(k => Math.abs(k.x0 - x0) < 8 && Math.abs(k.x1 - x1) < 8 && Math.abs(k.y0 - y) < 8 && Math.abs(k.y1 - y1) < 8);
+      const alt = kaesten.find(k => k.kreuz && k.x0 < x1 && k.x1 > x0 && k.y0 < y1 && k.y1 > y);
+      if (!da && !alt) kaesten.push({ art: "kasten", kreuz: true, x0, y0: y, x1, y1, tinte: 0 });
+      break;
+    }
+  }
   // freie Schreiblinien: lange Linien, die keine Kastenkante sind und über/neben denen Platz ist
   const zusammen = (laeufe) => {   // benachbarte Zeilen zu einer Linie zusammenfassen
     const out = [];
@@ -2845,6 +2882,7 @@ function felderFinden(c, s) {
 /* ---------- in ein Feld schreiben */
 function zuSeite(u, v, d, W, H) { return d === 90 ? [W - v, u] : d === 180 ? [W - u, H - v] : d === 270 ? [v, H - u] : [u, v]; }
 function zuInhalt(x, y, d, W, H) { return d === 90 ? [y, W - x] : d === 180 ? [W - x, H - y] : d === 270 ? [H - y, x] : [x, y]; }
+const LINIE_LUFT = 0.1;   // Kästchen, die die Schrift über einer gedruckten Schreiblinie steht
 function feldSchreiben(s, f, text, startwert) {
   const K = D.karo, d = s.drehung, ecken = [[f.x0, f.y0], [f.x1, f.y0], [f.x0, f.y1], [f.x1, f.y1]].map(([x, y]) => zuInhalt(x, y, d, s.w, s.h));
   const u0 = Math.min(...ecken.map(e => e[0])), u1 = Math.max(...ecken.map(e => e[0]));
@@ -2852,16 +2890,18 @@ function feldSchreiben(s, f, text, startwert) {
   let grund = null;   // Schreiblinien in Leserichtung (nur wenn sie zur Drehung passen)
   if (f.art === "linien" && ((f.richtung === "h") === (d % 180 === 0)))
     grund = f.linien.map(a => f.richtung === "h" ? zuInhalt(0, a, d, s.w, s.h)[1] : zuInhalt(a, 0, d, s.w, s.h)[1]).sort((p, q) => p - q);
-  const kurz = text.trim().length <= 3 && !text.includes("\n"), pad = 0.15 * K;
+  const pad = 0.15 * K, fb = u1 - u0, fh = v1 - v0;
+  if (!grund && /^x$/i.test(text.trim()) && (f.kreuz || Math.max(fb, fh) < 1.6 * K)) text = "X";   // Kreuz im Kästchen: das kleine x wird leicht zum „<“
   const einstellung = { ...STANDARD, zeilen: 1, absatz: 1, ueberschrift: einst.ueberschrift, marker: einst.marker, unterstrich: einst.unterstrich };
   let gewaehlt = null;
-  for (const sk of [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.42, 0.35]) {
+  for (const sk of [1.25, 1.1, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.42, 0.35]) {
     const bw = (u1 - u0) / sk;
     let L, P;
     if (grund) {
       const sp = grund.length > 1 ? grund[1] - grund[0] : Math.min(v1 - v0, 1.3 * K);
       if (0.62 * K * sk > sp * 0.95 && sk > 0.35) continue;   // Schrift muss zwischen die Linien passen
-      P = { abstand: sp / sk, versatz: (grund[0] - v0) / sk, erste: 0 };
+      if (sk > 1 && 0.62 * K * sk > 0.45 * (grund.length > 1 ? sp : fh)) continue;   // größer als auf Karo nur bei viel Platz
+      P = { abstand: sp / sk, versatz: (grund[0] - v0 - LINIE_LUFT * K) / sk, erste: 0 };
       L = { breite: bw, hoehe: (grund[grund.length - 1] - v0) / sk + P.abstand + 0.01, links: 0.1 * K / sk, rechts: bw - 0.1 * K / sk };
     } else {
       const bh = (v1 - v0) / sk;
@@ -2871,21 +2911,29 @@ function feldSchreiben(s, f, text, startwert) {
       if (P.versatz > bh - pad / sk && sk > 0.35) continue;
     }
     const satz = setze(text, startwert, einstellung, "", {}, { L, P });
-    gewaehlt = { satz, sk, L };
-    if (satz.seiten === 1) break;
+    let st = satz.striche[0] || [], passt = satz.seiten === 1;
+    if (!grund && st.length) {   // ragt eine Formel (Integral, Bruch) oben heraus: alles nach unten; unten kein Platz mehr: kleiner
+      const r = rahmen(st), ab = Math.max(0, pad / sk - r[1]);
+      if (ab) st = verschoben(st, 0, ab);
+      if (r[3] + ab > fh / sk) passt = false;
+    }
+    gewaehlt = { satz, sk, st, passt };
+    if (passt) break;
   }
   if (!gewaehlt) return { striche: [], passt: false };
-  const { satz, sk } = gewaehlt;
-  let st = satz.striche[0] || [];
-  if (kurz && st.length) {   // Kreuz oder kurze Zahl: mittig ins Feld, so groß wie man es von Hand macht
-    const r = rahmen(st), bw = (u1 - u0) / sk, bh = (v1 - v0) / sk;
-    const g = Math.max(1, Math.min(2.5, 0.45 * bh / Math.max(r[3] - r[1], 1e-6), 0.7 * bw / Math.max(r[2] - r[0], 1e-6)));
-    const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
-    st = abbilden(st, (x, y) => [bw / 2 + (x - cx) * g, bh / 2 + (y - cy) * g]).map(q => ({ ...q, w: (q.w || D.stift) * Math.min(g, 1.4) }));
+  const { satz, sk, passt } = gewaehlt;
+  let { st } = gewaehlt;
+  const einzeilig = passt && new Set(satz.woerter.map(w => w.zeile)).size === 1, blank = text.replace(/[$\s]/g, ""), kurz = blank.length <= 3 && !text.includes("\n");
+  if (!grund && st.length && einzeilig && (kurz || fh < 2.6 * K)) {   // Kreuz, Zahl oder eine Zeile in einer Zelle: mittig
+    const r = rahmen(st), bw = fb / sk, bh = fh / sk, lang = fb > 9 * K && !kurz;   // breite Zelle mit Text: links anfangen
+    const hoch = text === "X" ? 2.5 : blank.length <= 5 ? 1.7 : 1.35;   // Zahlen in Tabellen dürfen etwas größer sein als Text
+    const g = Math.max(1, Math.min(hoch / sk, (text === "X" ? 0.7 : 0.45) * bh / Math.max(r[3] - r[1], 1e-6), 0.7 * bw / Math.max(r[2] - r[0], 1e-6)));
+    const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, mx = lang ? cx : bw / 2;
+    st = abbilden(st, (x, y) => [mx + (x - cx) * (lang ? 1 : g), bh / 2 + (y - cy) * (lang ? 1 : g)]);
   }
   const striche = abbilden(st, (x, y) => zuSeite(u0 + x * sk, v0 + y * sk, d, s.w, s.h))
-    .map((q, i) => ({ ...q, w: (st[i].w || D.stift) * Math.max(sk, 0.6) }));
-  return { striche, passt: satz.seiten === 1, sk };
+    .map((q, i) => ({ ...q, w: (st[i].w || D.stift) * Math.max(Math.min(sk, 1), 0.6) }));   // größer geschrieben, aber derselbe Stift
+  return { striche, passt, sk };
 }
 function blattNeuSchreiben(s, ohneMerken) {
   if (!ohneMerken) blattMerken();
@@ -3331,7 +3379,7 @@ function kuerzelListe() {   // Formel-Teil aus ki-prompt.txt: dieselben Kürzel 
 function claudeAuftrag(seiten, kontext) {
   const cm = e => (e * 6 / 11 * 0.03528).toFixed(1);
   const liste = seiten.map((s, i) => {
-    const felder = s.felder.map(f => `${f.id}: ${f.art === "linien" ? `${f.linien.length} Schreiblinie(n)` : "Kasten/Tabellenzelle"}, ${cm(f.x1 - f.x0)} × ${cm(f.y1 - f.y0)} cm, ${f.selbst ? "vom Schüler selbst markiert, also sicher ein Antwortfeld" : f.tinte > 0.025 ? "enthält schon gedruckten Text" : "leer"}`).join("\n");
+    const felder = s.felder.map(f => `${f.id}: ${f.art === "linien" ? `${f.linien.length} Schreiblinie(n)` : f.kreuz ? "Ankreuzkästchen" : "Kasten/Tabellenzelle"}, ${cm(f.x1 - f.x0)} × ${cm(f.y1 - f.y0)} cm, ${f.selbst ? "vom Schüler selbst markiert, also sicher ein Antwortfeld" : f.tinte > 0.025 ? "enthält schon gedruckten Text" : "leer"}`).join("\n");
     return `Seite ${i + 1} (Bild ${i + 1}):\n${felder || "(keine Felder erkannt)"}`;
   }).join("\n\n");
   const bilder = seiten.length === 1 ? "Das erste Bild zeigt eine Seite eines Arbeitsblatts" : `Die ersten ${seiten.length} Bilder zeigen die Seiten 1 bis ${seiten.length} eines Arbeitsblatts`;
@@ -3439,7 +3487,7 @@ async function feldNeuFragen() {
   const kontextBilder = KONTEXT.filter(k => !k.fehler).flatMap(k => k.bilder.map((b, i) => ({ b, name: k.bildSeiten[i] ? `${k.name}, Seite ${k.bildSeiten[i]}` : k.name }))).slice(0, maxBilder - 1);
   const cm = e => (e * 6 / 11 * 0.03528).toFixed(1);
   const andere = s.felder.filter(x => x.id !== id && (s.antworten[x.id] || "").trim()).map(x => `${x.id}: ${s.antworten[x.id].trim().replace(/\n/g, " / ")}`).join("\n");
-  const auftrag = `Du hilfst einem Schüler der Q1 (Oberstufe, NRW) bei einem Arbeitsblatt. Das erste Bild zeigt die Seite, rote nummerierte Rahmen sind Antwortfelder. Schreib den Inhalt für Feld ${id} neu (${f.art === "linien" ? `${f.linien.length} Schreiblinie(n)` : "Kasten/Tabellenzelle"}, ${cm(f.x1 - f.x0)} × ${cm(f.y1 - f.y0)} cm so, wie das Bild liegt; die Seite ist um ${s.drehung}° im Uhrzeigersinn gedreht).
+  const auftrag = `Du hilfst einem Schüler der Q1 (Oberstufe, NRW) bei einem Arbeitsblatt. Das erste Bild zeigt die Seite, rote nummerierte Rahmen sind Antwortfelder. Schreib den Inhalt für Feld ${id} neu (${f.art === "linien" ? `${f.linien.length} Schreiblinie(n)` : f.kreuz ? "Ankreuzkästchen" : "Kasten/Tabellenzelle"}, ${cm(f.x1 - f.x0)} × ${cm(f.y1 - f.y0)} cm so, wie das Bild liegt; die Seite ist um ${s.drehung}° im Uhrzeigersinn gedreht).
 
 So soll es klingen:
 ${antwortRegeln()}
