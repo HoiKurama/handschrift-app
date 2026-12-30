@@ -1479,7 +1479,7 @@ function rechner(term) {
   return f;
 }
 const G = { breite: 16, hoehe: 12, einheiten: [2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01],
-  schritte: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000], zittern: 0.02, zahl: 0.65, spitze: 3.0 };
+  schritte: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000], zahl: 0.65, spitze: [0.26, 0.13], strichlein: 0.22, ecke: Math.PI / 9 };
 const GZAHL = "[-–−]?\\d+(?:[.,]\\d+)?";
 const gzahl = t => Number(t.replace(",", ".").replace("–", "-").replace("−", "-"));
 function graphLesen(inhalt) {
@@ -1811,57 +1811,67 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
 
   /* ---------------- Graphen zeichnen (wie graph.py, Zeichner) */
   function gWort(text, f) { const st = skaliert(alle(wort(text)), f); return verschoben(st, -rahmen(st)[0], 0); }
-  function gPfeil(laenge) {   // waagerecht nach rechts ab (0, 0): Schaft gestreckt, Spitze aus den eigenen Vektorpfeilen
-    const liste = D.mathe.pfeile, m = [...Array(liste.length).keys()].filter(j => j !== letzte._achse);
-    const i = m.length ? z.wahl(m) : 0;
-    letzte._achse = i;
-    const p = skaliert(roh(liste[i]), fb), [x0, , x1] = rahmen(p), spitze = 0.07 * K, kern = Math.max(x1 - x0 - spitze, 1e-6);
-    const ys = p.flatMap(q => punkte(q, 2)).map(q => q[1]).sort((u, v) => u - v), mitte = ys[Math.floor(ys.length / 2)];
-    const f = (laenge - spitze * (G.spitze - 1) - spitze) / kern;
-    return abbilden(p, (x, y) => {
-      const dx = x - x0;
-      return dx <= kern ? [dx * f, (y - mitte) * 0.3] : [kern * f + (dx - kern) * G.spitze, (y - mitte) * G.spitze];
-    });
-  }
-  function gStrichlein(waagerecht, laenge) {
-    const w = alle(wort(waagerecht ? "–" : "|")), [x0, y0, x1, y1] = rahmen(w);
-    const f = laenge / Math.max(waagerecht ? x1 - x0 : y1 - y0, 1e-6), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    return w.map(q => affin(q, [f, 0, 0, f, -cx * f, -cy * f]));
-  }
-  function gKurve(pts) {   // Punktfolge → ein Strich mit leichtem Zittern quer zur Laufrichtung
-    const bahn = [pts[0]], s = [0];
-    for (const q of pts.slice(1)) {
-      const l = bahn[bahn.length - 1], d = Math.hypot(q[0] - l[0], q[1] - l[1]);
-      if (d > 1e-6) { bahn.push(q); s.push(s[s.length - 1] + d); }
-    }
-    if (bahn.length < 2) return null;
-    const gesamt = s[s.length - 1], knoten = Math.max(2, Math.floor(gesamt / (1.6 * K)) + 2);
-    const vers = Array.from({ length: knoten }, () => z.gauss(0, G.zittern * K));
-    const n = Math.max(2, Math.floor(gesamt / (0.12 * K)) + 1), aus = [];
-    let j = 0;
-    for (let k = 0; k <= n; k++) {
-      const t = gesamt * k / n;
-      while (j < s.length - 2 && s[j + 1] < t) j++;
-      const seg = Math.max(s[j + 1] - s[j], 1e-9), u = (t - s[j]) / seg, [ax, ay] = bahn[j], [bx, by] = bahn[j + 1];
-      const q = t / gesamt * (knoten - 1), i = Math.min(Math.floor(q), knoten - 2);
-      // weich von Wert zu Wert (wie graph.py), sonst bekommt die Kurve an jedem Knoten einen Knick
-      const v0 = vers[i], v1 = vers[i + 1], r = q - i, m0 = i ? (v1 - vers[i - 1]) / 2 : 0, m1 = i + 2 < knoten ? (vers[i + 2] - v0) / 2 : 0;
-      const v = v0 + r * (m0 + r * (3 * (v1 - v0) - 2 * m0 - m1 + r * (2 * (v0 - v1) + m0 + m1)));
-      aus.push([ax + (bx - ax) * u - (by - ay) / seg * v, ay + (by - ay) * u + (bx - ax) / seg * v]);
-    }
+  function gLinie(...p) {   // genau gerade Strecken von Punkt zu Punkt, ein Strich
     const k = [];
-    for (let i = 1; i < aus.length - 1; i++) k.push(aus[i][0], aus[i][1], (aus[i][0] + aus[i + 1][0]) / 2, (aus[i][1] + aus[i + 1][1]) / 2);
-    const e = aus[aus.length - 1];
-    k.push(e[0], e[1], e[0], e[1]);
-    return { sx: aus[0][0], sy: aus[0][1], k, w: D.stift };
+    for (let i = 1; i < p.length; i++) k.push((p[i - 1][0] + p[i][0]) / 2, (p[i - 1][1] + p[i][1]) / 2, ...p[i]);
+    return { sx: p[0][0], sy: p[0][1], k, w: D.stift };
+  }
+  function gAbtasten(f, p, n = 600) {   // Kurvenstücke im Bereich; wo die Kurve ihn verlässt, wird die Stelle genau gesucht
+    const wert = x => { const y = f(x); return y !== null && p.c - 1e-9 <= y && y <= p.d + 1e-9 ? y : null; };
+    const rand = (innen, aussen) => {
+      for (let i = 0; i < 40; i++) { const m = (innen + aussen) / 2; if (wert(m) === null) aussen = m; else innen = m; }
+      return [innen, wert(innen)];
+    };
+    const st = [], X = i => p.a + (p.b - p.a) * i / n;
+    let vorher = null;
+    for (let i = 0; i <= n; i++) {
+      const x = X(i), y = wert(x);
+      if (y !== null) {
+        if (vorher === null) st.push(i ? [rand(x, X(i - 1))] : []);
+        st[st.length - 1].push([x, y]);
+      } else if (vorher !== null) st[st.length - 1].push(rand(X(i - 1), x));
+      vorher = y;
+    }
+    return st.filter(s => s.length > 1);
+  }
+  function gGleich(bahn) {   // Punkte auf der Bahn in gleichen Abständen, Anfang und Ende genau
+    const s = [0];
+    for (let i = 1; i < bahn.length; i++) s.push(s[i - 1] + Math.hypot(bahn[i][0] - bahn[i - 1][0], bahn[i][1] - bahn[i - 1][1]));
+    const ges = s[s.length - 1], n = Math.max(2, Math.floor(ges / (0.12 * K)) + 1), aus = [bahn[0]];
+    let j = 0;
+    for (let k = 1; k < n; k++) {
+      const t = ges * k / n;
+      while (j < s.length - 2 && s[j + 1] < t) j++;
+      const u = (t - s[j]) / (s[j + 1] - s[j]), [ax, ay] = bahn[j], [bx, by] = bahn[j + 1];
+      aus.push([ax + (bx - ax) * u, ay + (by - ay) * u]);
+    }
+    return [...aus, bahn[bahn.length - 1]];
+  }
+  function gKurve(pts) {   // Punktfolge → ein glatter Strich genau auf der Kurve, Ecken bleiben spitz
+    const bahn = [pts[0]];
+    for (const q of pts.slice(1)) { const l = bahn[bahn.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 1e-6) bahn.push(q); }
+    if (bahn.length < 2) return null;
+    const grenzen = [0], k = [];
+    for (let i = 1; i < bahn.length - 1; i++) {
+      const [ax, ay] = [bahn[i][0] - bahn[i - 1][0], bahn[i][1] - bahn[i - 1][1]], [bx, by] = [bahn[i + 1][0] - bahn[i][0], bahn[i + 1][1] - bahn[i][1]];
+      if (Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)) > G.ecke) grenzen.push(i);
+    }
+    grenzen.push(bahn.length - 1);
+    for (let g = 1; g < grenzen.length; g++) {
+      const aus = gGleich(bahn.slice(grenzen[g - 1], grenzen[g] + 1)), n = aus.length;
+      for (let i = 1; i < n - 2; i++) k.push(...aus[i], (aus[i][0] + aus[i + 1][0]) / 2, (aus[i][1] + aus[i + 1][1]) / 2);
+      k.push(...aus[n - 2], ...aus[n - 1]);
+    }
+    return { sx: bahn[0][0], sy: bahn[0][1], k, w: D.stift };
   }
   const zahltext = v => String(Number(v.toPrecision(6))).replace(".", ",").replace("-", "–");
   function graphZeichnen(p, links, oben) {
     const X0 = links + (Math.ceil(-p.a * p.ux) + 1) * K, Y0 = oben + (Math.ceil(Math.max(p.d, 0) * p.uy) + 1) * K;
     const X = v => X0 + v * p.ux * K, Y = v => Y0 - v * p.uy * K, out = [], namen = [];   // namen: Kästen der schon gesetzten Kurvennamen
     const xa = X(p.a) - 0.5 * K, xe = X(p.b) + 0.8 * K, ya = Y(p.c) + 0.5 * K, ye = Y(p.d) - 0.8 * K;
-    out.push(...gPfeil(xe - xa).map(q => affin(q, [1, 0, 0, 1, xa, Y0])));
-    out.push(...gPfeil(ya - ye).map(q => affin(q, [0, 1, -1, 0, X0, ya])));   // nach oben gedreht
+    const [sl, sh] = G.spitze.map(v => v * K), h = G.strichlein * K / 2;   // exakt wie mit dem Formwerkzeug (wie graph.py)
+    out.push(gLinie([xa, Y0], [xe, Y0]), gLinie([xe - sl, Y0 - sh], [xe, Y0], [xe - sl, Y0 + sh]));
+    out.push(gLinie([X0, ya], [X0, ye]), gLinie([X0 - sh, ye + sl], [X0, ye], [X0 + sh, ye + sl]));
     for (const [achse, lo, hi, u] of [["x", p.a, p.b, p.ux], ["y", p.c, p.d, p.uy]]) {
       const sch = G.schritte.find(s => s * u >= 0.99) ?? G.schritte[G.schritte.length - 1];
       for (let k = Math.ceil(lo / sch); k <= Math.floor(hi / sch); k++) {
@@ -1869,27 +1879,20 @@ function setze(text, startwert, einst = STANDARD, datum = "", neu = {}, rahmenLa
         if (v === 0) continue;
         const zahl = gWort(zahltext(v), G.zahl), [, zy0, zx1, zy1] = rahmen(zahl);
         if (achse === "x") {
-          out.push(...gStrichlein(false, 0.22 * K).map(q => affin(q, [1, 0, 0, 1, X(v), Y0])));
-          out.push(...verschoben(zahl, X(v) - zx1 / 2, Y0 + 0.2 * K - zy0));
+          out.push(gLinie([X(v), Y0 - h], [X(v), Y0 + h]));
+          out.push(...verschoben(zahl, X(v) - zx1 / 2, Y0 + 0.3 * K - zy0));
         } else {
-          out.push(...gStrichlein(true, 0.22 * K).map(q => affin(q, [1, 0, 0, 1, X0, Y(v)])));
-          out.push(...verschoben(zahl, X0 - 0.2 * K - zx1, Y(v) - (zy0 + zy1) / 2));
+          out.push(gLinie([X0 - h, Y(v)], [X0 + h, Y(v)]));
+          out.push(...verschoben(zahl, X0 - 0.3 * K - zx1, Y(v) - (zy0 + zy1) / 2));
         }
       }
     }
-    for (const [name, x, y] of [["x", xe - 0.15 * K, Y0 + 0.2 * K], ["y", X0 - 0.25 * K, ye + 0.05 * K]]) {
+    for (const [name, x, y] of [["x", xe - 0.15 * K, Y0 + 0.3 * K], ["y", X0 - 0.25 * K, ye + 0.05 * K]]) {
       const w = gWort(name, 0.7), [, wy0, wx1] = rahmen(w);
       out.push(...verschoben(w, name === "y" ? x - wx1 : x - wx1 / 2, y - wy0));
     }
     for (const [name, f] of p.fn) {
-      const stuecke = [];
-      let akt = [];
-      for (let i = 0; i <= 600; i++) {
-        const xv = p.a + (p.b - p.a) * i / 600, yv = f(xv);
-        if (yv === null || !(p.c - 0.02 <= yv && yv <= p.d + 0.02)) { if (akt.length > 1) stuecke.push(akt); akt = []; continue; }
-        akt.push([X(xv), Y(yv)]);
-      }
-      if (akt.length > 1) stuecke.push(akt);
+      const stuecke = gAbtasten(f, p).map(s => s.map(([x, y]) => [X(x), Y(y)]));
       for (const t of stuecke) { const s = gKurve(t); if (s) out.push(s); }
       if (name && stuecke.length) {
         const rechts = stuecke.reduce((a, t) => t[t.length - 1][0] > a[a.length - 1][0] ? t : a), [ex, ey] = rechts[rechts.length - 1];
